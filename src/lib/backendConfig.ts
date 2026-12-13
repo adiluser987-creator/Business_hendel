@@ -17,9 +17,9 @@
 
 export type DatabaseProvider = 'firebase' | 'supabase';
 
-const MANUAL_DB_PROVIDER: DatabaseProvider | 'auto' = 'auto';
-const MANUAL_SUPABASE_URL = '';
-const MANUAL_SUPABASE_ANON_KEY = '';
+const MANUAL_DB_PROVIDER: DatabaseProvider | 'auto' = 'supabase';
+const MANUAL_SUPABASE_URL = 'https://rwfifslmkycfbowoowuv.supabase.co';
+const MANUAL_SUPABASE_ANON_KEY = 'sb_publishable_Y03Cfi2rakPZLcNpRJL4OQ_cr7Vwt_4';
 
 const envProvider = (import.meta.env.VITE_DB_PROVIDER as string | undefined)?.trim().toLowerCase();
 export const SUPABASE_URL =

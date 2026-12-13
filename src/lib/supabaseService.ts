@@ -322,9 +322,14 @@ export function subscribeSupabaseAuth(callback: (user: AppUser | null) => void):
   const supabase = getSupabaseClient();
   let active = true;
 
-  supabase.auth.getSession().then(({ data }) => {
-    if (active) callback(toAppUser(data.session?.user ?? null));
-  });
+  supabase.auth
+    .getSession()
+    .then(({ data }) => {
+      if (active) callback(toAppUser(data.session?.user ?? null));
+    })
+    .catch(() => {
+      if (active) callback(null);
+    });
 
   const {
     data: { subscription },

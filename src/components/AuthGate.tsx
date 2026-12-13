@@ -24,6 +24,7 @@ interface AuthGateProps {
   authReady: boolean;
   pendingInvites: BusinessInvite[];
   ownedBusinesses: Business[];
+  setupError?: string;
   onWorkspaceReady: (businessId: string) => void;
 }
 
@@ -32,6 +33,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   authReady,
   pendingInvites,
   ownedBusinesses,
+  setupError,
   onWorkspaceReady,
 }) => {
   const [businessName, setBusinessName] = useState('Shreeji Namkeen Udyog');
@@ -213,9 +215,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </button>
         </div>
 
-        {errorMsg && (
+        {(errorMsg || setupError) && (
           <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-            {errorMsg}
+            {errorMsg || setupError}
           </div>
         )}
 

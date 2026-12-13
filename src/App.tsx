@@ -62,6 +62,7 @@ function AppShell() {
   const [pendingInvites, setPendingInvites] = useState<BusinessInvite[]>([]);
   const [ownedBusinesses, setOwnedBusinesses] = useState<Business[]>([]);
   const [setupLoading, setSetupLoading] = useState(false);
+  const [setupError, setSetupError] = useState('');
 
   const [business, setBusiness] = useState<Business | null>(null);
   const [myMember, setMyMember] = useState<BusinessMember | null>(null);
@@ -93,6 +94,7 @@ function AppShell() {
         return;
       }
       setSetupLoading(true);
+      setSetupError('');
       try {
         const [profile, invites, owned] = await Promise.all([
           ensureUserProfile(u),
@@ -107,6 +109,12 @@ function AppShell() {
           await switchActiveBusiness(u.uid, owned[0].id);
           setActiveBusinessId(owned[0].id);
         }
+      } catch (err) {
+        setSetupError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load workspace data. Make sure supabase/schema.sql has been run in your Supabase SQL Editor.',
+        );
       } finally {
         setSetupLoading(false);
         setAuthReady(true);
@@ -309,6 +317,7 @@ function AppShell() {
         authReady={authReady && !setupLoading}
         pendingInvites={pendingInvites}
         ownedBusinesses={ownedBusinesses}
+        setupError={setupError}
         onWorkspaceReady={(bizId) => setActiveBusinessId(bizId)}
       />
     );
