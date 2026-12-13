@@ -1,0 +1,6 @@
+{
+  "name": "NamkeenFlow",
+  "description": "Role-based manufacturing, packing, raw material, feri route sales, customer ledger, and due payment management for namkeen businesses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

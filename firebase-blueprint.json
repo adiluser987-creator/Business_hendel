@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Minimal user routing document linking user to their active business workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "activeBusinessId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "activeBusinessId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII for user account isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Root namkeen business workspace.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "currency", "createdAt", "updatedAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "Built-in or custom role with granular module permissions.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "baseType": { "type": "string", "enum": ["owner", "production", "packing", "custom"] },
+        "description": { "type": "string", "maxLength": 240 },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "baseType", "permissions", "createdAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Team member assigned to a role in a business workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "roleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roleName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "baseType": { "type": "string", "enum": ["owner", "production", "packing", "custom"] },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "roleId", "roleName", "baseType", "permissions", "status", "inviteId", "createdAt", "updatedAt"]
+    },
+    "BusinessInvite": {
+      "title": "BusinessInvite",
+      "description": "Email-based invite allowing a team member to join a business with an assigned role.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roleName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "baseType": { "type": "string", "enum": ["owner", "production", "packing", "custom"] },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "businessId", "businessName", "roleId", "roleName", "baseType", "permissions", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "RawMaterial": {
+      "title": "RawMaterial",
+      "description": "Kacho mall ingredients and packaging consumables.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["ingredient", "packaging", "fuel"] },
+        "unit": { "type": "string", "enum": ["kg", "liter", "pcs"] },
+        "currentStock": { "type": "number" },
+        "minThreshold": { "type": "number" },
+        "costPerUnit": { "type": "number" },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "unit", "currentStock", "minThreshold", "costPerUnit", "supplierName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RawMaterialLog": {
+      "title": "RawMaterialLog",
+      "description": "Purchase or usage movement log for raw materials.",
+      "type": "object",
+      "properties": {
+        "materialId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "materialName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["purchase", "usage", "adjustment"] },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["kg", "liter", "pcs"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["materialId", "materialName", "type", "quantity", "unit", "note", "recordedBy", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Namkeen item catalog with bulk loose stock and packed packet counts.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["standard", "custom_order"] },
+        "looseStockKg": { "type": "number" },
+        "defaultPricePerKg": { "type": "number" },
+        "packedCounts": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "looseStockKg", "defaultPricePerKg", "packedCounts", "createdAt", "updatedAt"]
+    },
+    "ProductionOrder": {
+      "title": "ProductionOrder",
+      "description": "Production batch assigned by Owner and executed by Production worker.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetKg": { "type": "number" },
+        "producedKg": { "type": "number" },
+        "orderType": { "type": "string", "enum": ["regular", "customer_order"] },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "rawMaterialsUsed": { "type": "array" },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "completed"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "completedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "targetKg", "producedKg", "orderType", "customerId", "customerName", "rawMaterialsUsed", "status", "notes", "assignedBy", "completedBy", "createdAt", "updatedAt"]
+    },
+    "PackingOrder": {
+      "title": "PackingOrder",
+      "description": "Packing instruction assigned by Owner and completed by Packing worker.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "brandType": { "type": "string", "enum": ["plain", "named", "other_name"] },
+        "customBrandName": { "type": "string", "maxLength": 100 },
+        "packSizeKg": { "type": "number" },
+        "targetPackets": { "type": "number" },
+        "packedPackets": { "type": "number" },
+        "totalKgRequired": { "type": "number" },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "completed"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "completedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "brandType", "customBrandName", "packSizeKg", "targetPackets", "packedPackets", "totalKgRequired", "status", "notes", "assignedBy", "completedBy", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer profile with custom pricing per product and ledger totals.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 240 },
+        "routeArea": { "type": "string", "maxLength": 120 },
+        "customPrices": { "type": "object" },
+        "totalBilled": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "pendingDue": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "routeArea", "customPrices", "totalBilled", "totalPaid", "pendingDue", "notes", "createdAt", "updatedAt"]
+    },
+    "FeriTrip": {
+      "title": "FeriTrip",
+      "description": "Feri route trip tracking initial load, route sales, and returned stock.",
+      "type": "object",
+      "properties": {
+        "tripDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "routeArea": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["loaded", "on_route", "returned_settled"] },
+        "loadedItems": { "type": "array" },
+        "totalLoadedValue": { "type": "number" },
+        "totalSoldValue": { "type": "number" },
+        "cashCollected": { "type": "number" },
+        "creditGiven": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tripDate", "driverName", "routeArea", "status", "loadedItems", "totalLoadedValue", "totalSoldValue", "cashCollected", "creditGiven", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Sales transaction via Feri route, home loose sales (1kg+), or custom order.",
+      "type": "object",
+      "properties": {
+        "saleChannel": { "type": "string", "enum": ["feri", "home_loose", "customer_order"] },
+        "feriTripId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "pending"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["saleChannel", "feriTripId", "customerId", "customerName", "items", "totalAmount", "paidAmount", "dueAmount", "paymentStatus", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Customer ledger debit/credit and due payment collection record.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "entryType": { "type": "string", "enum": ["sale_debit", "payment_credit", "opening_balance"] },
+        "saleId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["cash", "upi", "bank", "credit_bill"] },
+        "referenceNote": { "type": "string", "maxLength": 240 },
+        "entryDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "entryType", "saleId", "amount", "paymentMode", "referenceNote", "entryDate", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User workspace pointer"
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private user PII"
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Namkeen business workspace"
+    },
+    "/businesses/{businessId}/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Role definitions and permissions"
+    },
+    "/businesses/{businessId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/BusinessMember" },
+      "description": "Business team members and resolved permissions"
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/BusinessInvite" },
+      "description": "Pending and accepted team invitations"
+    },
+    "/businesses/{businessId}/rawMaterials/{materialId}": {
+      "schema": { "$ref": "#/entities/RawMaterial" },
+      "description": "Raw material stock"
+    },
+    "/businesses/{businessId}/rawMaterialLogs/{logId}": {
+      "schema": { "$ref": "#/entities/RawMaterialLog" },
+      "description": "Raw material movement logs"
+    },
+    "/businesses/{businessId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Namkeen products with loose and packed stock"
+    },
+    "/businesses/{businessId}/productionOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/ProductionOrder" },
+      "description": "Assigned and completed production batches"
+    },
+    "/businesses/{businessId}/packingOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PackingOrder" },
+      "description": "Assigned and completed packing batches"
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customers with custom pricing and balances"
+    },
+    "/businesses/{businessId}/feriTrips/{tripId}": {
+      "schema": { "$ref": "#/entities/FeriTrip" },
+      "description": "Feri route loading and settlement records"
+    },
+    "/businesses/{businessId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Feri, home loose, and custom order sales"
+    },
+    "/businesses/{businessId}/ledgerEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Customer ledger debit and credit entries"
+    }
+  }
+}

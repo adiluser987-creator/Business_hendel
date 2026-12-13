@@ -1,0 +1,671 @@
+import React from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Flame,
+  IndianRupee,
+  Lightbulb,
+  Package,
+  PackageCheck,
+  Scale,
+  TrendingUp,
+  Truck,
+  Wheat,
+} from 'lucide-react';
+import {
+  AppSection,
+  Customer,
+  FeriTrip,
+  PackingOrder,
+  PermissionMap,
+  Product,
+  ProductionOrder,
+  RawMaterial,
+  Sale,
+  formatCurrency,
+  getPackedTotalKg,
+} from '../types/business';
+import { PackVisual } from './PackVisual';
+
+interface DashboardOverviewProps {
+  roleName: string;
+  businessName: string;
+  permissions: PermissionMap;
+  products: Product[];
+  rawMaterials: RawMaterial[];
+  productionOrders: ProductionOrder[];
+  packingOrders: PackingOrder[];
+  feriTrips: FeriTrip[];
+  customers: Customer[];
+  sales: Sale[];
+  onNavigate: (section: AppSection) => void;
+}
+
+interface ActionSuggestion {
+  id: string;
+  priority: 'high' | 'medium' | 'info';
+  title: string;
+  detail: string;
+  actionLabel: string;
+  target: AppSection;
+}
+
+export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
+  roleName,
+  businessName,
+  permissions,
+  products,
+  rawMaterials,
+  productionOrders,
+  packingOrders,
+  feriTrips,
+  customers,
+  sales,
+  onNavigate,
+}) => {
+  const totalLooseKg = products.reduce((sum, p) => sum + p.looseStockKg, 0);
+  const totalPackedKg = products.reduce((sum, p) => sum + getPackedTotalKg(p.packedCounts), 0);
+  const totalStockKg = totalLooseKg + totalPackedKg;
+  const totalPackets = products.reduce(
+    (sum, p) =>
+      sum +
+      p.packedCounts.plain05kg +
+      p.packedCounts.plain1kg +
+      p.packedCounts.named05kg +
+      p.packedCounts.named1kg +
+      p.packedCounts.other05kg +
+      p.packedCounts.other1kg,
+    0,
+  );
+  const estStockValue = products.reduce(
+    (sum, p) => sum + (p.looseStockKg + getPackedTotalKg(p.packedCounts)) * p.defaultPricePerKg,
+    0,
+  );
+
+  const lowRawMaterials = rawMaterials.filter((m) => m.currentStock <= m.minThreshold);
+  const totalRawValue = rawMaterials.reduce(
+    (sum, m) => sum + m.currentStock * m.costPerUnit,
+    0,
+  );
+
+  const pendingProduction = productionOrders.filter((o) => o.status !== 'completed');
+  const pendingPacking = packingOrders.filter((o) => o.status !== 'completed');
+  const activeFeris = feriTrips.filter((t) => t.status !== 'returned_settled');
+  const dueCustomers = customers
+    .filter((c) => c.pendingDue > 0)
+    .sort((a, b) => b.pendingDue - a.pendingDue);
+  const totalPendingDue = dueCustomers.reduce((sum, c) => sum + c.pendingDue, 0);
+
+  // Sales Breakdown
+  const feriSalesVal = sales
+    .filter((s) => s.saleChannel === 'feri')
+    .reduce((sum, s) => sum + s.totalAmount, 0);
+  const homeLooseVal = sales
+    .filter((s) => s.saleChannel === 'home_loose')
+    .reduce((sum, s) => sum + s.totalAmount, 0);
+  const customOrderVal = sales
+    .filter((s) => s.saleChannel === 'customer_order')
+    .reduce((sum, s) => sum + s.totalAmount, 0);
+  const totalSalesVal = feriSalesVal + homeLooseVal + customOrderVal;
+  const totalPaidSales = sales.reduce((sum, s) => sum + s.paidAmount, 0);
+  const collectionPct = totalSalesVal > 0 ? Math.round((totalPaidSales / totalSalesVal) * 100) : 100;
+
+  // Smart Operational Suggestions computed from real workspace state
+  const suggestions: ActionSuggestion[] = [];
+  if (permissions.rawMaterialView && lowRawMaterials.length > 0) {
+    suggestions.push({
+      id: 'sug_low_rm',
+      priority: 'high',
+      title: `Restock ${lowRawMaterials.map((m) => m.name).slice(0, 2).join(' & ')}`,
+      detail: `${lowRawMaterials.length} raw material item${lowRawMaterials.length > 1 ? 's are' : ' is'} at or below minimum threshold.`,
+      actionLabel: 'Open Raw Materials',
+      target: 'raw_materials',
+    });
+  }
+  const highLooseItem = [...products].sort((a, b) => b.looseStockKg - a.looseStockKg)[0];
+  if (permissions.packingView && highLooseItem && highLooseItem.looseStockKg >= 25 && pendingPacking.length === 0) {
+    suggestions.push({
+      id: 'sug_pack_loose',
+      priority: 'medium',
+      title: `Pack ${highLooseItem.name} (${highLooseItem.looseStockKg.toFixed(1)} kg loose ready)`,
+      detail: `Convert bulk ${highLooseItem.name} into 0.5kg or 1kg Plain/Named packets for upcoming Feri loads.`,
+      actionLabel: 'Assign Packing',
+      target: 'packing',
+    });
+  }
+  if (permissions.paymentsView && dueCustomers.length > 0) {
+    suggestions.push({
+      id: 'sug_collect_dues',
+      priority: 'medium',
+      title: `Follow up on ${formatCurrency(totalPendingDue)} pending dues`,
+      detail: `Top due: ${dueCustomers[0].name} owes ${formatCurrency(dueCustomers[0].pendingDue)}.`,
+      actionLabel: 'Collect Payments',
+      target: 'payments_due',
+    });
+  }
+  if (permissions.feriView && activeFeris.length > 0) {
+    suggestions.push({
+      id: 'sug_settle_feri',
+      priority: 'info',
+      title: `${activeFeris.length} Feri trip${activeFeris.length > 1 ? 's' : ''} currently on route`,
+      detail: `Remember to reconcile sold packets and return unsold leftovers once ${activeFeris[0].driverName} returns.`,
+      actionLabel: 'Check Feri',
+      target: 'sales_feri',
+    });
+  }
+  if (permissions.productionView && pendingProduction.length > 0) {
+    suggestions.push({
+      id: 'sug_prod_queue',
+      priority: 'info',
+      title: `${pendingProduction.length} production batch${pendingProduction.length > 1 ? 'es' : ''} waiting`,
+      detail: `Next target: ${pendingProduction[0].productName} (${pendingProduction[0].targetKg} kg).`,
+      actionLabel: 'Open Production',
+      target: 'production',
+    });
+  }
+
+  const maxProductKg = Math.max(
+    1,
+    ...products.map((p) => p.looseStockKg + getPackedTotalKg(p.packedCounts)),
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Executive Espresso Command Banner */}
+      <div className="bg-[#181614] text-white rounded-2xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_8px_24px_rgba(24,22,20,0.08)]">
+        <div className="max-w-2xl">
+          <div className="text-xs font-medium text-amber-400">
+            {businessName} · View: {roleName}
+          </div>
+          <h2 className="mt-1.5 text-2xl sm:text-3xl font-display font-bold text-white tracking-tight">
+            Daily Operations Dashboard
+          </h2>
+          <p className="mt-1.5 text-xs sm:text-sm text-stone-300 leading-relaxed">
+            Real-time control across cooking batches, 0.5kg/1kg Plain, Named & Other Name packs, Feri routes, and customer dues.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {permissions.productionWrite && (
+            <button
+              type="button"
+              onClick={() => onNavigate('production')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-stone-800 text-white border border-stone-700 rounded-xl hover:bg-stone-700 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Flame className="w-4 h-4 text-amber-400" />
+              Production ({pendingProduction.length})
+            </button>
+          )}
+          {permissions.packingWrite && (
+            <button
+              type="button"
+              onClick={() => onNavigate('packing')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white text-stone-900 rounded-xl hover:bg-stone-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <PackageCheck className="w-4 h-4 text-amber-700" />
+              Packing Queue ({pendingPacking.length})
+            </button>
+          )}
+          {permissions.feriWrite && (
+            <button
+              type="button"
+              onClick={() => onNavigate('sales_feri')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-600 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Truck className="w-4 h-4" />
+              Feri & Home Sell
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 4-Column KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>Total Namkeen Stock</span>
+            <Scale className="w-4 h-4 text-amber-700" />
+          </div>
+          <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+            {totalStockKg.toFixed(1)} kg
+          </div>
+          <div className="mt-1.5 text-xs text-stone-500 font-mono tabular-nums">
+            {totalLooseKg.toFixed(1)} kg loose · {totalPackets} pkts ({totalPackedKg.toFixed(1)} kg)
+          </div>
+          <div className="mt-1 text-[11px] text-stone-400 font-mono tabular-nums">
+            Est. Stock Value: {formatCurrency(estStockValue)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>{permissions.salesView ? 'Total Sales Revenue' : 'Ready Packets'}</span>
+            <TrendingUp className="w-4 h-4 text-emerald-700" />
+          </div>
+          {permissions.salesView ? (
+            <>
+              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+                {formatCurrency(totalSalesVal)}
+              </div>
+              <div className="mt-1.5 text-xs text-stone-500 font-mono tabular-nums">
+                {sales.length} bills · {collectionPct}% collected
+              </div>
+              <div className="mt-1 text-[11px] text-emerald-700 font-mono tabular-nums">
+                Paid: {formatCurrency(totalPaidSales)}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+                {totalPackets} pkts
+              </div>
+              <div className="mt-1.5 text-xs text-stone-500">
+                0.5kg & 1kg Plain, Named & Other
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>Kacho Mall (Raw Material)</span>
+            {lowRawMaterials.length > 0 ? (
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+            ) : (
+              <Wheat className="w-4 h-4 text-stone-400" />
+            )}
+          </div>
+          <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+            {rawMaterials.length} items
+          </div>
+          <div className="mt-1.5 text-xs font-medium">
+            {lowRawMaterials.length > 0 ? (
+              <span className="text-amber-700">{lowRawMaterials.length} below min alert</span>
+            ) : (
+              <span className="text-emerald-700">All raw materials nominal</span>
+            )}
+          </div>
+          <div className="mt-1 text-[11px] text-stone-400 font-mono tabular-nums">
+            Inventory Cost: {formatCurrency(totalRawValue)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>
+              {permissions.paymentsView ? 'Pending Customer Dues' : 'Pending Tasks Assigned'}
+            </span>
+            <IndianRupee className="w-4 h-4 text-red-700" />
+          </div>
+          {permissions.paymentsView ? (
+            <>
+              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-red-700">
+                {formatCurrency(totalPendingDue)}
+              </div>
+              <div className="mt-1.5 text-xs text-stone-500">
+                {dueCustomers.length} customer{dueCustomers.length === 1 ? '' : 's'} with open balance
+              </div>
+              <div className="mt-1 text-[11px] text-stone-400">
+                Click Pending & Dues to collect
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+                {pendingProduction.length + pendingPacking.length}
+              </div>
+              <div className="mt-1.5 text-xs text-stone-500">
+                Assigned by Owner waiting completion
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Analytics Row: Product Stock Matrix Chart + Sales Channel Mix */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 bg-white border border-[#E7E4DC] rounded-2xl p-5 sm:p-6">
+          <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+            <div>
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Stock Composition by Namkeen Item
+              </h3>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Loose bulk (amber) vs Packed 0.5kg/1kg stock (espresso) in kg
+              </p>
+            </div>
+            {permissions.inventoryView && (
+              <button
+                type="button"
+                onClick={() => onNavigate('inventory')}
+                className="text-xs font-semibold text-amber-700 hover:text-amber-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                Full Matrix
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {products.length === 0 ? (
+            <p className="py-10 text-center text-xs text-stone-500">
+              Add Kali, Sev, Fafdi, or Gathiya in Inventory to visualize stock distribution.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3.5">
+              {products.map((p) => {
+                const packedKg = getPackedTotalKg(p.packedCounts);
+                const totalKg = p.looseStockKg + packedKg;
+                const looseWidth = (p.looseStockKg / maxProductKg) * 100;
+                const packedWidth = (packedKg / maxProductKg) * 100;
+
+                return (
+                  <div key={p.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-stone-900">{p.name}</span>
+                      <span className="font-mono tabular-nums text-stone-600">
+                        {p.looseStockKg.toFixed(1)} kg loose + {packedKg.toFixed(1)} kg packed ={' '}
+                        <strong className="text-stone-900">{totalKg.toFixed(1)} kg</strong>
+                      </span>
+                    </div>
+                    <div className="h-3 w-full bg-[#F2EFE8] rounded-full overflow-hidden flex">
+                      <div
+                        style={{ width: `${looseWidth}%` }}
+                        className="bg-[#D97706] h-full transition-all"
+                        title={`Loose: ${p.looseStockKg} kg`}
+                      />
+                      <div
+                        style={{ width: `${packedWidth}%` }}
+                        className="bg-[#181614] h-full transition-all"
+                        title={`Packed: ${packedKg} kg`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="pt-2 flex items-center gap-5 text-[11px] text-stone-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#D97706]" />
+                  Loose Bulk (For Packing & Home 1kg+ Sale)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#181614]" />
+                  Packed Pouches (Plain / Named / Other)
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Smart Actionable Suggestions */}
+        <div className="lg:col-span-5 bg-white border border-[#E7E4DC] rounded-2xl p-5 sm:p-6">
+          <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+            <div className="flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 text-amber-600" />
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Smart Operational Suggestions
+              </h3>
+            </div>
+            <span className="text-[11px] font-mono text-stone-400">Live Rules</span>
+          </div>
+
+          {suggestions.length === 0 ? (
+            <p className="py-10 text-center text-xs text-stone-500">
+              Operations look balanced! Assign new production or Feri loads anytime.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#ECE9E1] mt-1">
+              {suggestions.map((sug) => (
+                <div key={sug.id} className="py-3.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-stone-900 flex items-center gap-2">
+                      <span
+                        className={
+                          sug.priority === 'high'
+                            ? 'text-red-700'
+                            : sug.priority === 'medium'
+                              ? 'text-amber-700'
+                              : 'text-stone-700'
+                        }
+                      >
+                        {sug.priority === 'high'
+                          ? 'Urgent'
+                          : sug.priority === 'medium'
+                            ? 'Recommended'
+                            : 'Active'}
+                      </span>
+                      <span aria-hidden="true" className="text-stone-300">·</span>
+                      <span className="truncate">{sug.title}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-stone-500 leading-relaxed">{sug.detail}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(sug.target)}
+                    className="px-2.5 py-1.5 text-[11px] font-semibold border border-[#DCD8CE] text-stone-800 rounded-lg hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                  >
+                    {sug.actionLabel}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Row: Sales Channel Breakdown + Active Tasks / Dues */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {permissions.salesView && (
+          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+            <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Sales by Channel
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('sales_feri')}
+                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+              >
+                Open Sales
+              </button>
+            </div>
+            <div className="mt-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-stone-600">Feri Route Sales</span>
+                <span className="font-mono tabular-nums font-semibold text-stone-900">
+                  {formatCurrency(feriSalesVal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-600">Home Loose Sales (1kg+)</span>
+                <span className="font-mono tabular-nums font-semibold text-stone-900">
+                  {formatCurrency(homeLooseVal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-600">Customer Custom Orders</span>
+                <span className="font-mono tabular-nums font-semibold text-stone-900">
+                  {formatCurrency(customOrderVal)}
+                </span>
+              </div>
+              <div className="pt-2 border-t border-[#ECE9E1] flex items-center justify-between font-semibold">
+                <span className="text-stone-800">Total Billed</span>
+                <span className="font-mono tabular-nums text-stone-900">
+                  {formatCurrency(totalSalesVal)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {permissions.productionView && (
+          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+            <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Production Queue
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('production')}
+                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+              >
+                View All
+              </button>
+            </div>
+            {pendingProduction.length === 0 ? (
+              <p className="py-8 text-center text-xs text-stone-500">
+                No pending production batches.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#ECE9E1] mt-1">
+                {pendingProduction.slice(0, 4).map((po) => (
+                  <div key={po.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-semibold text-stone-900">{po.productName}</div>
+                      <div className="text-stone-500">
+                        {po.orderType === 'customer_order' ? po.customerName || 'Custom' : 'Regular'} ·{' '}
+                        {po.status === 'in_progress' ? 'In Progress' : 'Assigned'}
+                      </div>
+                    </div>
+                    <div className="font-mono tabular-nums font-semibold text-stone-900">
+                      {po.targetKg} kg
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {permissions.packingView && (
+          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+            <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Packing Queue
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('packing')}
+                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+              >
+                View All
+              </button>
+            </div>
+            {pendingPacking.length === 0 ? (
+              <p className="py-8 text-center text-xs text-stone-500">
+                No pending packing tasks.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#ECE9E1] mt-1">
+                {pendingPacking.slice(0, 4).map((pk) => (
+                  <div key={pk.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <PackVisual
+                        brandType={pk.brandType}
+                        packSizeKg={pk.packSizeKg}
+                        customBrandName={pk.customBrandName}
+                        productName={pk.productName}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-stone-900 truncate">
+                          {pk.productName}
+                        </div>
+                        <div className="text-stone-500">
+                          {pk.brandType === 'plain'
+                            ? 'Plain Pack'
+                            : pk.brandType === 'named'
+                              ? pk.customBrandName || 'Named Pack'
+                              : pk.customBrandName || 'Other Name'}{' '}
+                          · {pk.packSizeKg}kg
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono tabular-nums font-bold text-stone-900">
+                        {pk.targetPackets} pkts
+                      </div>
+                      <div className="text-[11px] font-mono text-stone-500">
+                        {pk.totalKgRequired} kg
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {permissions.paymentsView && !permissions.packingView && !permissions.productionView && (
+          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+            <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Top Pending Dues
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('payments_due')}
+                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+              >
+                Collect
+              </button>
+            </div>
+            {dueCustomers.length === 0 ? (
+              <p className="py-8 text-center text-xs text-stone-500">All customer dues settled.</p>
+            ) : (
+              <div className="divide-y divide-[#ECE9E1] mt-1">
+                {dueCustomers.slice(0, 4).map((c) => (
+                  <div key={c.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-stone-900">{c.name}</span>
+                    <span className="font-mono tabular-nums font-semibold text-red-700">
+                      {formatCurrency(c.pendingDue)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Explicit Customer Dues Strip for Owner */}
+      {permissions.paymentsView && dueCustomers.length > 0 && (
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
+          <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
+            <div className="flex items-center gap-2">
+              <Package className="w-4 h-4 text-stone-500" />
+              <h3 className="text-sm font-display font-bold text-stone-900">
+                Receivables Watchlist
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('payments_due')}
+              className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+            >
+              Manage All Dues
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {dueCustomers.slice(0, 4).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onNavigate('payments_due')}
+                className="text-left p-3.5 rounded-xl border border-[#ECE9E1] hover:border-amber-400 bg-[#FAF9F6] transition-colors"
+              >
+                <div className="text-xs font-semibold text-stone-900 truncate">{c.name}</div>
+                <div className="text-[11px] text-stone-500 truncate mt-0.5">
+                  {c.routeArea || 'Direct'}
+                </div>
+                <div className="mt-2 text-sm font-mono tabular-nums font-bold text-red-700">
+                  {formatCurrency(c.pendingDue)}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
