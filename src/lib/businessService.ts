@@ -1,4 +1,4 @@
-import { User } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -6,6 +6,8 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -14,6 +16,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  AppUser,
   BaseRoleType,
   Business,
   BusinessInvite,
@@ -23,6 +26,7 @@ import {
   FULL_OWNER_PERMISSIONS,
   FeriLoadItem,
   FeriTrip,
+  LedgerEntry,
   PACKING_MANAGER_PERMISSIONS,
   PACK_TYPE_META,
   PRODUCTION_MANAGER_PERMISSIONS,
@@ -42,7 +46,45 @@ import {
   UserProfile,
   getPackVariantKey,
 } from '../types/business';
-import { OperationType, db, handleFirestoreError } from './firebase';
+import { isSupabaseMode } from './backendConfig';
+import { OperationType, auth, db, googleProvider, handleFirestoreError, testConnection } from './firebase';
+import {
+  acceptInviteSb,
+  collectCustomerPaymentSb,
+  createBusinessWorkspaceSb,
+  createFeriTripSb,
+  createPackingOrderSb,
+  createProductionOrderSb,
+  createTeamInviteSb,
+  deleteCustomerSb,
+  deleteFeriTripSb,
+  deleteInviteSb,
+  deletePackingOrderSb,
+  deleteProductSb,
+  deleteProductionOrderSb,
+  deleteRawMaterialSb,
+  deleteSaleRecordSb,
+  ensureUserProfileSb,
+  findOwnedBusinessesSb,
+  findPendingInvitesSb,
+  logRawMaterialMovementSb,
+  recordSaleSb,
+  saveCustomerSb,
+  saveProductSb,
+  saveRawMaterialSb,
+  saveRoleDefinitionSb,
+  settleFeriTripSb,
+  signInWithGoogleSupabase,
+  signOutSupabase,
+  subscribeSupabaseAuth,
+  subscribeSupabaseWorkspaceCollections,
+  subscribeSupabaseWorkspaceMeta,
+  subscribeSupabaseWorkspaceOwnerData,
+  switchActiveBusinessSb,
+  updateMemberRoleSb,
+  updatePackingOrderStatusSb,
+  updateProductionOrderStatusSb,
+} from './supabaseService';
 
 function makeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -53,7 +95,288 @@ export function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export async function ensureUserProfile(user: User): Promise<UserProfile> {
+// ---------------- Auth Unified Switch ----------------
+export function subscribeToAuth(callback: (user: AppUser | null) => void): () => void {
+  if (isSupabaseMode()) {
+    return subscribeSupabaseAuth(callback);
+  }
+  testConnection();
+  return onAuthStateChanged(auth, (u) => {
+    if (!u) {
+      callback(null);
+      return;
+    }
+    callback({
+      uid: u.uid,
+      email: u.email,
+      displayName: u.displayName,
+    });
+  });
+}
+
+export async function signInWithGoogleAccount(): Promise<void> {
+  if (isSupabaseMode()) {
+    return signInWithGoogleSupabase();
+  }
+  await signInWithPopup(auth, googleProvider);
+}
+
+export async function signOutAccount(): Promise<void> {
+  if (isSupabaseMode()) {
+    return signOutSupabase();
+  }
+  await signOut(auth);
+}
+
+// ---------------- Workspace Subscriptions Unified Switch ----------------
+export function subscribeToWorkspaceMeta(
+  bizId: string,
+  uid: string,
+  callbacks: {
+    onBusiness: (b: Business | null) => void;
+    onMember: (m: BusinessMember | null) => void;
+    onRoles: (r: RoleDefinition[]) => void;
+  },
+): () => void {
+  if (isSupabaseMode()) {
+    return subscribeSupabaseWorkspaceMeta(bizId, uid, callbacks);
+  }
+
+  const unsubBiz = onSnapshot(
+    doc(db, 'businesses', bizId),
+    (snap) => {
+      if (snap.exists()) {
+        callbacks.onBusiness({ id: snap.id, ...(snap.data() as Omit<Business, 'id'>) });
+      } else {
+        callbacks.onBusiness(null);
+      }
+    },
+    (err) => handleFirestoreError(err, OperationType.GET, `businesses/${bizId}`),
+  );
+
+  const unsubMember = onSnapshot(
+    doc(db, 'businesses', bizId, 'members', uid),
+    (snap) => {
+      if (snap.exists()) {
+        callbacks.onMember(snap.data() as BusinessMember);
+      } else {
+        callbacks.onMember(null);
+      }
+    },
+    (err) => handleFirestoreError(err, OperationType.GET, `businesses/${bizId}/members/${uid}`),
+  );
+
+  const unsubRoles = onSnapshot(
+    query(collection(db, 'businesses', bizId, 'roles'), limit(30)),
+    (snap) => {
+      callbacks.onRoles(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RoleDefinition, 'id'>) })));
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/roles`),
+  );
+
+  return () => {
+    unsubBiz();
+    unsubMember();
+    unsubRoles();
+  };
+}
+
+export function subscribeToWorkspaceOwnerData(
+  bizId: string,
+  callbacks: {
+    onMembers: (m: BusinessMember[]) => void;
+    onInvites: (i: BusinessInvite[]) => void;
+  },
+): () => void {
+  if (isSupabaseMode()) {
+    return subscribeSupabaseWorkspaceOwnerData(bizId, callbacks);
+  }
+
+  const unsubMembers = onSnapshot(
+    query(collection(db, 'businesses', bizId, 'members'), limit(50)),
+    (snap) => callbacks.onMembers(snap.docs.map((d) => d.data() as BusinessMember)),
+    (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/members`),
+  );
+
+  const unsubInvites = onSnapshot(
+    query(collection(db, 'invites'), where('businessId', '==', bizId), limit(50)),
+    (snap) =>
+      callbacks.onInvites(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BusinessInvite, 'id'>) })),
+      ),
+    (err) => handleFirestoreError(err, OperationType.LIST, 'invites'),
+  );
+
+  return () => {
+    unsubMembers();
+    unsubInvites();
+  };
+}
+
+export function subscribeToWorkspaceCollections(
+  bizId: string,
+  actualIsOwner: boolean,
+  actualPerms: PermissionMap,
+  callbacks: {
+    onProducts: (items: Product[]) => void;
+    onRawMaterials: (items: RawMaterial[]) => void;
+    onRawLogs: (items: RawMaterialLog[]) => void;
+    onProductionOrders: (items: ProductionOrder[]) => void;
+    onPackingOrders: (items: PackingOrder[]) => void;
+    onCustomers: (items: Customer[]) => void;
+    onFeriTrips: (items: FeriTrip[]) => void;
+    onSales: (items: Sale[]) => void;
+    onLedgerEntries: (items: LedgerEntry[]) => void;
+  },
+): () => void {
+  if (isSupabaseMode()) {
+    return subscribeSupabaseWorkspaceCollections(bizId, actualIsOwner, actualPerms, callbacks);
+  }
+
+  const unsubs: Array<() => void> = [];
+
+  const canReadProducts =
+    actualIsOwner ||
+    actualPerms.inventoryView ||
+    actualPerms.productionView ||
+    actualPerms.packingView ||
+    actualPerms.salesView ||
+    actualPerms.feriView;
+
+  if (canReadProducts) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'products'), orderBy('name'), limit(100)),
+        (snap) =>
+          callbacks.onProducts(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/products`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.rawMaterialView || actualPerms.productionView) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'rawMaterials'), orderBy('name'), limit(100)),
+        (snap) =>
+          callbacks.onRawMaterials(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RawMaterial, 'id'>) })),
+          ),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/rawMaterials`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.rawMaterialView) {
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'businesses', bizId, 'rawMaterialLogs'),
+          orderBy('createdAt', 'desc'),
+          limit(60),
+        ),
+        (snap) =>
+          callbacks.onRawLogs(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RawMaterialLog, 'id'>) })),
+          ),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/rawMaterialLogs`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.productionView) {
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'businesses', bizId, 'productionOrders'),
+          orderBy('createdAt', 'desc'),
+          limit(80),
+        ),
+        (snap) =>
+          callbacks.onProductionOrders(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProductionOrder, 'id'>) })),
+          ),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/productionOrders`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.packingView) {
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'businesses', bizId, 'packingOrders'),
+          orderBy('createdAt', 'desc'),
+          limit(80),
+        ),
+        (snap) =>
+          callbacks.onPackingOrders(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PackingOrder, 'id'>) })),
+          ),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/packingOrders`),
+      ),
+    );
+  }
+
+  if (
+    actualIsOwner ||
+    actualPerms.customersView ||
+    actualPerms.salesView ||
+    actualPerms.feriView ||
+    actualPerms.paymentsView
+  ) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'customers'), orderBy('name'), limit(150)),
+        (snap) =>
+          callbacks.onCustomers(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Customer, 'id'>) }))),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/customers`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.feriView) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'feriTrips'), orderBy('createdAt', 'desc'), limit(50)),
+        (snap) =>
+          callbacks.onFeriTrips(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FeriTrip, 'id'>) }))),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/feriTrips`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.salesView || actualPerms.feriView || actualPerms.paymentsView) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'sales'), orderBy('createdAt', 'desc'), limit(100)),
+        (snap) => callbacks.onSales(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Sale, 'id'>) }))),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/sales`),
+      ),
+    );
+  }
+
+  if (actualIsOwner || actualPerms.customersView || actualPerms.paymentsView) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'businesses', bizId, 'ledgerEntries'), orderBy('createdAt', 'desc'), limit(150)),
+        (snap) =>
+          callbacks.onLedgerEntries(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LedgerEntry, 'id'>) })),
+          ),
+        (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/ledgerEntries`),
+      ),
+    );
+  }
+
+  return () => {
+    unsubs.forEach((fn) => fn());
+  };
+}
+
+// ---------------- Profiles, Workspaces & Invites ----------------
+export async function ensureUserProfile(user: AppUser): Promise<UserProfile> {
+  if (isSupabaseMode()) return ensureUserProfileSb(user);
   const userPath = `users/${user.uid}`;
   const privatePath = `users/${user.uid}/private/info`;
   try {
@@ -85,6 +408,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
 }
 
 export async function findPendingInvites(email: string): Promise<BusinessInvite[]> {
+  if (isSupabaseMode()) return findPendingInvitesSb(email);
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return [];
   try {
@@ -102,6 +426,7 @@ export async function findPendingInvites(email: string): Promise<BusinessInvite[
 }
 
 export async function findOwnedBusinesses(uid: string): Promise<Business[]> {
+  if (isSupabaseMode()) return findOwnedBusinessesSb(uid);
   try {
     const q = query(collection(db, 'businesses'), where('ownerId', '==', uid), limit(10));
     const res = await getDocs(q);
@@ -111,7 +436,8 @@ export async function findOwnedBusinesses(uid: string): Promise<Business[]> {
   }
 }
 
-export async function acceptInvite(user: User, invite: BusinessInvite): Promise<void> {
+export async function acceptInvite(user: AppUser, invite: BusinessInvite): Promise<void> {
+  if (isSupabaseMode()) return acceptInviteSb(user, invite);
   const bizId = invite.businessId;
   try {
     const batch = writeBatch(db);
@@ -143,6 +469,7 @@ export async function acceptInvite(user: User, invite: BusinessInvite): Promise<
 }
 
 export async function switchActiveBusiness(uid: string, businessId: string): Promise<void> {
+  if (isSupabaseMode()) return switchActiveBusinessSb(uid, businessId);
   try {
     await updateDoc(doc(db, 'users', uid), {
       activeBusinessId: businessId,
@@ -154,13 +481,13 @@ export async function switchActiveBusiness(uid: string, businessId: string): Pro
 }
 
 export async function createBusinessWorkspace(
-  user: User,
+  user: AppUser,
   businessName: string,
   includeStarterData: boolean,
 ): Promise<string> {
+  if (isSupabaseMode()) return createBusinessWorkspaceSb(user, businessName, includeStarterData);
   const businessId = makeId('biz');
   try {
-    // 1. Create the root business document first so subsequent subcollection rules see bizExists(businessId)
     await setDoc(doc(db, 'businesses', businessId), {
       name: businessName.trim(),
       ownerId: user.uid,
@@ -169,7 +496,6 @@ export async function createBusinessWorkspace(
       updatedAt: serverTimestamp(),
     });
 
-    // 2. Create the Owner membership document
     await setDoc(doc(db, 'businesses', businessId, 'members', user.uid), {
       uid: user.uid,
       displayName: user.displayName || user.email?.split('@')[0] || 'Owner',
@@ -184,7 +510,6 @@ export async function createBusinessWorkspace(
       updatedAt: serverTimestamp(),
     });
 
-    // 3. Seed the default roles and update the user's activeBusinessId
     const rolesBatch = writeBatch(db);
 
     const feriPerms: PermissionMap = {
@@ -217,14 +542,16 @@ export async function createBusinessWorkspace(
         id: 'role_production',
         name: 'Production Manager',
         baseType: 'production',
-        description: 'Sees Owner production targets, logs raw materials used, and completes batches (no delete).',
+        description:
+          'Production only: sees Owner production targets, logs kacho mall used, and completes batches (no delete).',
         permissions: PRODUCTION_MANAGER_PERMISSIONS,
       },
       {
         id: 'role_packing',
         name: 'Packing Manager',
         baseType: 'packing',
-        description: 'Sees Owner packing instructions (0.5kg/1kg Plain, Named, Other) and completes packing (no delete).',
+        description:
+          'Packing only: sees Owner packing instructions (0.5kg/1kg Plain, Named, Other) and completes packing (no delete).',
         permissions: PACKING_MANAGER_PERMISSIONS,
       },
       {
@@ -254,7 +581,6 @@ export async function createBusinessWorkspace(
 
     await rolesBatch.commit();
 
-    // 4. Seed optional starter Namkeen catalog in its own batch
     if (includeStarterData) {
       const batch = writeBatch(db);
       const products: Array<{ id: string; name: string; looseStockKg: number; price: number }> = [
@@ -399,6 +725,7 @@ export async function saveRawMaterial(
     supplierName: string;
   },
 ): Promise<void> {
+  if (isSupabaseMode()) return saveRawMaterialSb(bizId, uid, input);
   const matId = input.id || makeId('rm');
   const path = `businesses/${bizId}/rawMaterials/${matId}`;
   try {
@@ -440,6 +767,7 @@ export async function logRawMaterialMovement(
   quantity: number,
   note: string,
 ): Promise<void> {
+  if (isSupabaseMode()) return logRawMaterialMovementSb(bizId, uid, material, type, quantity, note);
   const logId = makeId('rmlog');
   const delta = type === 'usage' ? -Math.abs(quantity) : Math.abs(quantity);
   const nextStock = Math.max(0, Number((material.currentStock + delta).toFixed(2)));
@@ -466,6 +794,7 @@ export async function logRawMaterialMovement(
 }
 
 export async function deleteRawMaterial(bizId: string, materialId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteRawMaterialSb(bizId, materialId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'rawMaterials', materialId));
   } catch (error) {
@@ -485,6 +814,7 @@ export async function saveProduct(
     packedCounts?: Product['packedCounts'];
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return saveProductSb(bizId, input);
   const prodId = input.id || makeId('prod');
   try {
     if (input.id) {
@@ -525,6 +855,7 @@ export async function saveProduct(
 }
 
 export async function deleteProduct(bizId: string, productId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteProductSb(bizId, productId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'products', productId));
   } catch (error) {
@@ -546,6 +877,7 @@ export async function createProductionOrder(
     notes: string;
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return createProductionOrderSb(bizId, uid, input);
   const orderId = makeId('po');
   try {
     await setDoc(doc(db, 'businesses', bizId, 'productionOrders', orderId), {
@@ -583,6 +915,9 @@ export async function updateProductionOrderStatus(
     notes: string;
   },
 ): Promise<void> {
+  if (isSupabaseMode()) {
+    return updateProductionOrderStatusSb(bizId, uid, order, product, rawMaterialsList, updates);
+  }
   try {
     const batch = writeBatch(db);
     const wasCompleted = order.status === 'completed';
@@ -597,7 +932,6 @@ export async function updateProductionOrderStatus(
       updatedAt: serverTimestamp(),
     });
 
-    // Only apply stock deltas on transition into completed so we never double-credit
     if (!wasCompleted && isNowCompleted) {
       if (product && updates.producedKg > 0) {
         batch.update(doc(db, 'businesses', bizId, 'products', product.id), {
@@ -635,6 +969,7 @@ export async function updateProductionOrderStatus(
 }
 
 export async function deleteProductionOrder(bizId: string, orderId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteProductionOrderSb(bizId, orderId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'productionOrders', orderId));
   } catch (error) {
@@ -656,6 +991,7 @@ export async function createPackingOrder(
     notes: string;
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return createPackingOrderSb(bizId, uid, input);
   const orderId = makeId('pk');
   const totalKgRequired = Number((input.targetPackets * input.packSizeKg).toFixed(2));
   try {
@@ -692,6 +1028,7 @@ export async function updatePackingOrderStatus(
     notes: string;
   },
 ): Promise<void> {
+  if (isSupabaseMode()) return updatePackingOrderStatusSb(bizId, uid, order, product, updates);
   try {
     const batch = writeBatch(db);
     const wasCompleted = order.status === 'completed';
@@ -726,6 +1063,7 @@ export async function updatePackingOrderStatus(
 }
 
 export async function deletePackingOrder(bizId: string, orderId: string): Promise<void> {
+  if (isSupabaseMode()) return deletePackingOrderSb(bizId, orderId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'packingOrders', orderId));
   } catch (error) {
@@ -746,6 +1084,7 @@ export async function saveCustomer(
     notes: string;
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return saveCustomerSb(bizId, input);
   const customerId = input.id || makeId('cust');
   try {
     if (input.id) {
@@ -784,6 +1123,7 @@ export async function saveCustomer(
 }
 
 export async function deleteCustomer(bizId: string, customerId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteCustomerSb(bizId, customerId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'customers', customerId));
   } catch (error) {
@@ -791,12 +1131,11 @@ export async function deleteCustomer(bizId: string, customerId: string): Promise
   }
 }
 
-// Helper to apply stock deductions/additions to a product map in memory before batch write
 function applyStockChange(
   productMap: Map<string, { looseStockKg: number; packedCounts: Product['packedCounts'] }>,
   product: Product,
   packType: StockPackType,
-  deltaQty: number, // negative = deduct, positive = add back
+  deltaQty: number,
 ) {
   const current = productMap.get(product.id) || {
     looseStockKg: product.looseStockKg,
@@ -824,6 +1163,7 @@ export async function createFeriTrip(
     notes: string;
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return createFeriTripSb(bizId, uid, products, input);
   const tripId = makeId('feri');
   const totalLoadedValue = Number(
     input.loadedItems.reduce((sum, item) => sum + item.loadedQty * item.unitPrice, 0).toFixed(2),
@@ -879,6 +1219,9 @@ export async function settleFeriTrip(
   creditGiven: number,
   notes: string,
 ): Promise<void> {
+  if (isSupabaseMode()) {
+    return settleFeriTripSb(bizId, trip, products, updatedItems, cashCollected, creditGiven, notes);
+  }
   const totalSoldValue = Number(
     updatedItems.reduce((sum, item) => sum + item.soldQty * item.unitPrice, 0).toFixed(2),
   );
@@ -886,7 +1229,6 @@ export async function settleFeriTrip(
     const batch = writeBatch(db);
     const productMap = new Map<string, { looseStockKg: number; packedCounts: Product['packedCounts'] }>();
 
-    // Return unsold/leftover items back to inventory
     for (const item of updatedItems) {
       const prod = products.find((p) => p.id === item.productId);
       if (prod && item.returnedQty > 0) {
@@ -919,6 +1261,7 @@ export async function settleFeriTrip(
 }
 
 export async function deleteFeriTrip(bizId: string, tripId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteFeriTripSb(bizId, tripId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'feriTrips', tripId));
   } catch (error) {
@@ -941,9 +1284,10 @@ export async function recordSale(
     paidAmount: number;
     paymentMode: 'cash' | 'upi' | 'bank' | 'credit_bill';
     notes: string;
-    deductFromWarehouse: boolean; // false if already deducted on Feri Load
+    deductFromWarehouse: boolean;
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return recordSaleSb(bizId, uid, products, customer, input);
   const saleId = makeId('sale');
   const totalAmount = Number(input.items.reduce((s, i) => s + i.lineTotal, 0).toFixed(2));
   const paidAmount = Math.min(totalAmount, Math.max(0, Number(input.paidAmount.toFixed(2))));
@@ -971,7 +1315,6 @@ export async function recordSale(
       }
     }
 
-    // If linked to an active Feri Trip, increment soldQty on matching loadedItems
     if (input.activeFeriTrip && input.activeFeriTrip.status !== 'returned_settled') {
       const updatedLoaded = input.activeFeriTrip.loadedItems.map((li) => {
         const soldMatch = input.items.find(
@@ -1073,6 +1416,9 @@ export async function collectCustomerPayment(
   referenceNote: string,
   linkedSale?: Sale,
 ): Promise<void> {
+  if (isSupabaseMode()) {
+    return collectCustomerPaymentSb(bizId, uid, customer, amount, paymentMode, entryDate, referenceNote, linkedSale);
+  }
   const cleanAmount = Math.max(0.01, Number(amount.toFixed(2)));
   const entryId = makeId('led');
   try {
@@ -1119,6 +1465,7 @@ export async function collectCustomerPayment(
 }
 
 export async function deleteSaleRecord(bizId: string, saleId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteSaleRecordSb(bizId, saleId);
   try {
     await deleteDoc(doc(db, 'businesses', bizId, 'sales', saleId));
   } catch (error) {
@@ -1138,6 +1485,7 @@ export async function saveRoleDefinition(
     permissions: PermissionMap;
   },
 ): Promise<string> {
+  if (isSupabaseMode()) return saveRoleDefinitionSb(bizId, members, input);
   const roleId = input.id || makeId('role');
   try {
     const batch = writeBatch(db);
@@ -1149,7 +1497,6 @@ export async function saveRoleDefinition(
         permissions: input.permissions,
         updatedAt: serverTimestamp(),
       });
-      // Keep active members synced with role edits
       for (const m of members) {
         if (m.roleId === input.id) {
           batch.update(doc(db, 'businesses', bizId, 'members', m.uid), {
@@ -1185,6 +1532,7 @@ export async function createTeamInvite(
   email: string,
   displayName: string,
 ): Promise<void> {
+  if (isSupabaseMode()) return createTeamInviteSb(bizId, bizName, uid, role, email, displayName);
   const inviteId = makeId('inv');
   try {
     await setDoc(doc(db, 'invites', inviteId), {
@@ -1212,6 +1560,7 @@ export async function updateMemberRole(
   newRole: RoleDefinition,
   status: 'active' | 'disabled',
 ): Promise<void> {
+  if (isSupabaseMode()) return updateMemberRoleSb(bizId, member, newRole, status);
   try {
     await updateDoc(doc(db, 'businesses', bizId, 'members', member.uid), {
       roleId: newRole.id,
@@ -1227,6 +1576,7 @@ export async function updateMemberRole(
 }
 
 export async function deleteInvite(inviteId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteInviteSb(inviteId);
   try {
     await deleteDoc(doc(db, 'invites', inviteId));
   } catch (error) {

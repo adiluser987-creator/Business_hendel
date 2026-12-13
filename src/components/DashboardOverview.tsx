@@ -170,14 +170,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Executive Espresso Command Banner */}
-      <div className="bg-[#181614] text-white rounded-2xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_8px_24px_rgba(24,22,20,0.08)]">
+      <div className="bg-[#181614] text-white rounded-2xl p-4 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 shadow-[0_8px_24px_rgba(24,22,20,0.08)]">
         <div className="max-w-2xl">
           <div className="text-xs font-medium text-amber-400">
             {businessName} · View: {roleName}
           </div>
-          <h2 className="mt-1.5 text-2xl sm:text-3xl font-display font-bold text-white tracking-tight">
+          <h2 className="mt-1.5 text-xl sm:text-3xl font-display font-bold text-white tracking-tight">
             Daily Operations Dashboard
           </h2>
           <p className="mt-1.5 text-xs sm:text-sm text-stone-300 leading-relaxed">
@@ -185,12 +185,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
           {permissions.productionWrite && (
             <button
               type="button"
               onClick={() => onNavigate('production')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-stone-800 text-white border border-stone-700 rounded-xl hover:bg-stone-700 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-stone-800 text-white border border-stone-700 rounded-xl hover:bg-stone-700 transition-colors whitespace-nowrap shrink-0"
             >
               <Flame className="w-4 h-4 text-amber-400" />
               Production ({pendingProduction.length})
@@ -200,7 +200,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('packing')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white text-stone-900 rounded-xl hover:bg-stone-100 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white text-stone-900 rounded-xl hover:bg-stone-100 transition-colors whitespace-nowrap shrink-0"
             >
               <PackageCheck className="w-4 h-4 text-amber-700" />
               Packing Queue ({pendingPacking.length})
@@ -210,7 +210,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('sales_feri')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-600 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-600 transition-colors whitespace-nowrap shrink-0"
             >
               <Truck className="w-4 h-4" />
               Feri & Home Sell
@@ -220,102 +220,102 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       </div>
 
       {/* 4-Column KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
-            <span>Total Namkeen Stock</span>
-            <Scale className="w-4 h-4 text-amber-700" />
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-stone-500">
+            <span className="truncate">Total Namkeen</span>
+            <Scale className="w-4 h-4 text-amber-700 shrink-0" />
           </div>
-          <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+          <div className="mt-2 text-lg sm:text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
             {totalStockKg.toFixed(1)} kg
           </div>
-          <div className="mt-1.5 text-xs text-stone-500 font-mono tabular-nums">
-            {totalLooseKg.toFixed(1)} kg loose · {totalPackets} pkts ({totalPackedKg.toFixed(1)} kg)
+          <div className="mt-1 text-[11px] sm:text-xs text-stone-500 font-mono tabular-nums">
+            {totalLooseKg.toFixed(1)} kg loose · {totalPackets} pkts
           </div>
-          <div className="mt-1 text-[11px] text-stone-400 font-mono tabular-nums">
-            Est. Stock Value: {formatCurrency(estStockValue)}
+          <div className="mt-1 text-[11px] text-stone-400 font-mono tabular-nums truncate">
+            Val: {formatCurrency(estStockValue)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
-            <span>{permissions.salesView ? 'Total Sales Revenue' : 'Ready Packets'}</span>
-            <TrendingUp className="w-4 h-4 text-emerald-700" />
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-stone-500">
+            <span className="truncate">{permissions.salesView ? 'Sales Revenue' : 'Ready Packets'}</span>
+            <TrendingUp className="w-4 h-4 text-emerald-700 shrink-0" />
           </div>
           {permissions.salesView ? (
             <>
-              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+              <div className="mt-2 text-lg sm:text-2xl font-display font-bold font-mono tabular-nums text-stone-900 truncate">
                 {formatCurrency(totalSalesVal)}
               </div>
-              <div className="mt-1.5 text-xs text-stone-500 font-mono tabular-nums">
-                {sales.length} bills · {collectionPct}% collected
+              <div className="mt-1 text-[11px] sm:text-xs text-stone-500 font-mono tabular-nums">
+                {sales.length} bills · {collectionPct}% paid
               </div>
-              <div className="mt-1 text-[11px] text-emerald-700 font-mono tabular-nums">
+              <div className="mt-1 text-[11px] text-emerald-700 font-mono tabular-nums truncate">
                 Paid: {formatCurrency(totalPaidSales)}
               </div>
             </>
           ) : (
             <>
-              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+              <div className="mt-2 text-lg sm:text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
                 {totalPackets} pkts
               </div>
-              <div className="mt-1.5 text-xs text-stone-500">
-                0.5kg & 1kg Plain, Named & Other
+              <div className="mt-1 text-[11px] sm:text-xs text-stone-500">
+                {totalPackedKg.toFixed(1)} kg packed
               </div>
             </>
           )}
         </div>
 
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
-            <span>Kacho Mall (Raw Material)</span>
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-stone-500">
+            <span className="truncate">Kacho Mall</span>
             {lowRawMaterials.length > 0 ? (
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             ) : (
-              <Wheat className="w-4 h-4 text-stone-400" />
+              <Wheat className="w-4 h-4 text-stone-400 shrink-0" />
             )}
           </div>
-          <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+          <div className="mt-2 text-lg sm:text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
             {rawMaterials.length} items
           </div>
-          <div className="mt-1.5 text-xs font-medium">
+          <div className="mt-1 text-[11px] sm:text-xs font-medium">
             {lowRawMaterials.length > 0 ? (
-              <span className="text-amber-700">{lowRawMaterials.length} below min alert</span>
+              <span className="text-amber-700">{lowRawMaterials.length} low stock alert</span>
             ) : (
-              <span className="text-emerald-700">All raw materials nominal</span>
+              <span className="text-emerald-700">Stock nominal</span>
             )}
           </div>
-          <div className="mt-1 text-[11px] text-stone-400 font-mono tabular-nums">
-            Inventory Cost: {formatCurrency(totalRawValue)}
+          <div className="mt-1 text-[11px] text-stone-400 font-mono tabular-nums truncate">
+            Cost: {formatCurrency(totalRawValue)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
-            <span>
-              {permissions.paymentsView ? 'Pending Customer Dues' : 'Pending Tasks Assigned'}
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-stone-500">
+            <span className="truncate">
+              {permissions.paymentsView ? 'Pending Dues' : 'Pending Tasks'}
             </span>
-            <IndianRupee className="w-4 h-4 text-red-700" />
+            <IndianRupee className="w-4 h-4 text-red-700 shrink-0" />
           </div>
           {permissions.paymentsView ? (
             <>
-              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-red-700">
+              <div className="mt-2 text-lg sm:text-2xl font-display font-bold font-mono tabular-nums text-red-700 truncate">
                 {formatCurrency(totalPendingDue)}
               </div>
-              <div className="mt-1.5 text-xs text-stone-500">
-                {dueCustomers.length} customer{dueCustomers.length === 1 ? '' : 's'} with open balance
+              <div className="mt-1 text-[11px] sm:text-xs text-stone-500">
+                {dueCustomers.length} open account{dueCustomers.length === 1 ? '' : 's'}
               </div>
               <div className="mt-1 text-[11px] text-stone-400">
-                Click Pending & Dues to collect
+                Tap Dues to collect
               </div>
             </>
           ) : (
             <>
-              <div className="mt-2.5 text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
+              <div className="mt-2 text-lg sm:text-2xl font-display font-bold font-mono tabular-nums text-stone-900">
                 {pendingProduction.length + pendingPacking.length}
               </div>
-              <div className="mt-1.5 text-xs text-stone-500">
-                Assigned by Owner waiting completion
+              <div className="mt-1 text-[11px] sm:text-xs text-stone-500">
+                Waiting completion
               </div>
             </>
           )}
@@ -323,10 +323,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       </div>
 
       {/* Analytics Row: Product Stock Matrix Chart + Sales Channel Mix */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bg-white border border-[#E7E4DC] rounded-2xl p-5 sm:p-6">
-          <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
-            <div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+        <div className="lg:col-span-7 bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-2 border-b border-[#ECE9E1] pb-3">
+            <div className="min-w-0">
               <h3 className="text-sm font-display font-bold text-stone-900">
                 Stock Composition by Namkeen Item
               </h3>
@@ -338,7 +338,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('inventory')}
-                className="text-xs font-semibold text-amber-700 hover:text-amber-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-2 -mr-2 text-xs font-semibold text-amber-700 hover:text-amber-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg hover:bg-amber-50/60"
               >
                 Full Matrix
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -360,10 +360,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
                 return (
                   <div key={p.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-baseline justify-between gap-1 text-xs">
                       <span className="font-semibold text-stone-900">{p.name}</span>
-                      <span className="font-mono tabular-nums text-stone-600">
-                        {p.looseStockKg.toFixed(1)} kg loose + {packedKg.toFixed(1)} kg packed ={' '}
+                      <span className="font-mono tabular-nums text-[11px] sm:text-xs text-stone-600">
+                        {p.looseStockKg.toFixed(1)}L + {packedKg.toFixed(1)}P ={' '}
                         <strong className="text-stone-900">{totalKg.toFixed(1)} kg</strong>
                       </span>
                     </div>
@@ -383,10 +383,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 );
               })}
 
-              <div className="pt-2 flex items-center gap-5 text-[11px] text-stone-500">
+              <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-stone-500">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-[#D97706]" />
-                  Loose Bulk (For Packing & Home 1kg+ Sale)
+                  Loose Bulk (Packing &amp; Home 1kg+)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-[#181614]" />
@@ -398,7 +398,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
 
         {/* Right: Smart Actionable Suggestions */}
-        <div className="lg:col-span-5 bg-white border border-[#E7E4DC] rounded-2xl p-5 sm:p-6">
+        <div className="lg:col-span-5 bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6">
           <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
             <div className="flex items-center gap-2">
               <Lightbulb className="w-4 h-4 text-amber-600" />
@@ -416,7 +416,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           ) : (
             <div className="divide-y divide-[#ECE9E1] mt-1">
               {suggestions.map((sug) => (
-                <div key={sug.id} className="py-3.5 flex items-start justify-between gap-3">
+                <div
+                  key={sug.id}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5"
+                >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-stone-900 flex items-center gap-2">
                       <span
@@ -442,7 +445,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate(sug.target)}
-                    className="px-2.5 py-1.5 text-[11px] font-semibold border border-[#DCD8CE] text-stone-800 rounded-lg hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                    className="self-start min-h-[44px] px-3.5 py-2 text-xs font-semibold border border-[#DCD8CE] text-stone-800 rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
                   >
                     {sug.actionLabel}
                   </button>
@@ -464,7 +467,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('sales_feri')}
-                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-semibold text-amber-700 hover:text-amber-800 rounded-lg hover:bg-amber-50/60 whitespace-nowrap shrink-0"
               >
                 Open Sales
               </button>
@@ -507,7 +510,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('production')}
-                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-semibold text-amber-700 hover:text-amber-800 rounded-lg hover:bg-amber-50/60 whitespace-nowrap shrink-0"
               >
                 View All
               </button>
@@ -546,7 +549,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('packing')}
-                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-semibold text-amber-700 hover:text-amber-800 rounded-lg hover:bg-amber-50/60 whitespace-nowrap shrink-0"
               >
                 View All
               </button>
@@ -605,7 +608,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('payments_due')}
-                className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-semibold text-amber-700 hover:text-amber-800 rounded-lg hover:bg-amber-50/60 whitespace-nowrap shrink-0"
               >
                 Collect
               </button>
@@ -641,7 +644,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('payments_due')}
-              className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+              className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-semibold text-amber-700 hover:text-amber-800 rounded-lg hover:bg-amber-50/60 whitespace-nowrap shrink-0"
             >
               Manage All Dues
             </button>
@@ -652,7 +655,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 key={c.id}
                 type="button"
                 onClick={() => onNavigate('payments_due')}
-                className="text-left p-3.5 rounded-xl border border-[#ECE9E1] hover:border-amber-400 bg-[#FAF9F6] transition-colors"
+                className="min-h-[44px] text-left p-3.5 rounded-xl border border-[#ECE9E1] hover:border-amber-400 bg-[#FAF9F6] transition-colors"
               >
                 <div className="text-xs font-semibold text-stone-900 truncate">{c.name}</div>
                 <div className="text-[11px] text-stone-500 truncate mt-0.5">

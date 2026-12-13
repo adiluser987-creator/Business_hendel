@@ -1,13 +1,3 @@
-import { User, onAuthStateChanged, signOut } from 'firebase/auth';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -38,11 +28,16 @@ import {
   ensureUserProfile,
   findOwnedBusinesses,
   findPendingInvites,
+  signOutAccount,
+  subscribeToAuth,
+  subscribeToWorkspaceCollections,
+  subscribeToWorkspaceMeta,
+  subscribeToWorkspaceOwnerData,
   switchActiveBusiness,
 } from './lib/businessService';
-import { OperationType, auth, db, handleFirestoreError, testConnection } from './lib/firebase';
 import {
   AppSection,
+  AppUser,
   Business,
   BusinessInvite,
   BusinessMember,
@@ -61,7 +56,7 @@ import {
 } from './types/business';
 
 function AppShell() {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [activeBusinessId, setActiveBusinessId] = useState('');
   const [pendingInvites, setPendingInvites] = useState<BusinessInvite[]>([]);
@@ -88,8 +83,7 @@ function AppShell() {
   const [previewRoleId, setPreviewRoleId] = useState<string>('');
 
   useEffect(() => {
-    testConnection();
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    const unsub = subscribeToAuth(async (u) => {
       setUser(u);
       if (!u) {
         setActiveBusinessId('');
@@ -123,50 +117,11 @@ function AppShell() {
 
   useEffect(() => {
     if (!authReady || !user || !activeBusinessId) return;
-
-    const unsubBiz = onSnapshot(
-      doc(db, 'businesses', activeBusinessId),
-      (snap) => {
-        if (snap.exists()) {
-          setBusiness({ id: snap.id, ...(snap.data() as Omit<Business, 'id'>) });
-        } else {
-          setBusiness(null);
-        }
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, `businesses/${activeBusinessId}`),
-    );
-
-    const unsubMember = onSnapshot(
-      doc(db, 'businesses', activeBusinessId, 'members', user.uid),
-      (snap) => {
-        if (snap.exists()) {
-          setMyMember(snap.data() as BusinessMember);
-        } else {
-          setMyMember(null);
-        }
-      },
-      (err) =>
-        handleFirestoreError(
-          err,
-          OperationType.GET,
-          `businesses/${activeBusinessId}/members/${user.uid}`,
-        ),
-    );
-
-    const unsubRoles = onSnapshot(
-      query(collection(db, 'businesses', activeBusinessId, 'roles'), limit(30)),
-      (snap) => {
-        setRoles(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RoleDefinition, 'id'>) })));
-      },
-      (err) =>
-        handleFirestoreError(err, OperationType.LIST, `businesses/${activeBusinessId}/roles`),
-    );
-
-    return () => {
-      unsubBiz();
-      unsubMember();
-      unsubRoles();
-    };
+    return subscribeToWorkspaceMeta(activeBusinessId, user.uid, {
+      onBusiness: setBusiness,
+      onMember: setMyMember,
+      onRoles: setRoles,
+    });
   }, [authReady, user, activeBusinessId]);
 
   const actualIsOwner = Boolean(
@@ -184,6 +139,7 @@ function AppShell() {
 
   const effectivePerms: PermissionMap = previewRole ? previewRole.permissions : actualPerms;
   const effectiveIsOwner = previewRole ? previewRole.baseType === 'owner' : actualIsOwner;
+  const effectiveBaseType = previewRole ? previewRole.baseType : myMember?.baseType || 'owner';
   const effectiveRoleName = previewRole ? previewRole.name : myMember?.roleName || 'Owner';
 
   useEffect(() => {
@@ -193,216 +149,25 @@ function AppShell() {
       return;
     }
 
-    const unsubMembers = onSnapshot(
-      query(collection(db, 'businesses', activeBusinessId, 'members'), limit(50)),
-      (snap) => setMembers(snap.docs.map((d) => d.data() as BusinessMember)),
-      (err) =>
-        handleFirestoreError(err, OperationType.LIST, `businesses/${activeBusinessId}/members`),
-    );
-
-    const unsubInvites = onSnapshot(
-      query(
-        collection(db, 'invites'),
-        where('businessId', '==', activeBusinessId),
-        limit(50),
-      ),
-      (snap) =>
-        setBizInvites(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BusinessInvite, 'id'>) })),
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'invites'),
-    );
-
-    return () => {
-      unsubMembers();
-      unsubInvites();
-    };
+    return subscribeToWorkspaceOwnerData(activeBusinessId, {
+      onMembers: setMembers,
+      onInvites: setBizInvites,
+    });
   }, [authReady, user, activeBusinessId, actualIsOwner]);
 
   useEffect(() => {
     if (!authReady || !user || !activeBusinessId || !myMember) return;
-    const unsubs: Array<() => void> = [];
-
-    const canReadProducts =
-      actualIsOwner ||
-      actualPerms.inventoryView ||
-      actualPerms.productionView ||
-      actualPerms.packingView ||
-      actualPerms.salesView ||
-      actualPerms.feriView;
-
-    if (canReadProducts) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'businesses', activeBusinessId, 'products'), orderBy('name'), limit(100)),
-          (snap) =>
-            setProducts(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))),
-          (err) =>
-            handleFirestoreError(err, OperationType.LIST, `businesses/${activeBusinessId}/products`),
-        ),
-      );
-    }
-
-    if (actualIsOwner || actualPerms.rawMaterialView) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'businesses', activeBusinessId, 'rawMaterials'), orderBy('name'), limit(100)),
-          (snap) =>
-            setRawMaterials(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RawMaterial, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(
-              err,
-              OperationType.LIST,
-              `businesses/${activeBusinessId}/rawMaterials`,
-            ),
-        ),
-      );
-      unsubs.push(
-        onSnapshot(
-          query(
-            collection(db, 'businesses', activeBusinessId, 'rawMaterialLogs'),
-            orderBy('createdAt', 'desc'),
-            limit(60),
-          ),
-          (snap) =>
-            setRawLogs(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RawMaterialLog, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(
-              err,
-              OperationType.LIST,
-              `businesses/${activeBusinessId}/rawMaterialLogs`,
-            ),
-        ),
-      );
-    }
-
-    if (actualIsOwner || actualPerms.productionView) {
-      unsubs.push(
-        onSnapshot(
-          query(
-            collection(db, 'businesses', activeBusinessId, 'productionOrders'),
-            orderBy('createdAt', 'desc'),
-            limit(80),
-          ),
-          (snap) =>
-            setProductionOrders(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProductionOrder, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(
-              err,
-              OperationType.LIST,
-              `businesses/${activeBusinessId}/productionOrders`,
-            ),
-        ),
-      );
-    }
-
-    if (actualIsOwner || actualPerms.packingView) {
-      unsubs.push(
-        onSnapshot(
-          query(
-            collection(db, 'businesses', activeBusinessId, 'packingOrders'),
-            orderBy('createdAt', 'desc'),
-            limit(80),
-          ),
-          (snap) =>
-            setPackingOrders(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PackingOrder, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(
-              err,
-              OperationType.LIST,
-              `businesses/${activeBusinessId}/packingOrders`,
-            ),
-        ),
-      );
-    }
-
-    if (
-      actualIsOwner ||
-      actualPerms.customersView ||
-      actualPerms.salesView ||
-      actualPerms.feriView ||
-      actualPerms.paymentsView
-    ) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'businesses', activeBusinessId, 'customers'), orderBy('name'), limit(150)),
-          (snap) =>
-            setCustomers(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Customer, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(err, OperationType.LIST, `businesses/${activeBusinessId}/customers`),
-        ),
-      );
-    }
-
-    if (actualIsOwner || actualPerms.feriView) {
-      unsubs.push(
-        onSnapshot(
-          query(
-            collection(db, 'businesses', activeBusinessId, 'feriTrips'),
-            orderBy('createdAt', 'desc'),
-            limit(50),
-          ),
-          (snap) =>
-            setFeriTrips(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FeriTrip, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(err, OperationType.LIST, `businesses/${activeBusinessId}/feriTrips`),
-        ),
-      );
-    }
-
-    if (actualIsOwner || actualPerms.salesView || actualPerms.feriView || actualPerms.paymentsView) {
-      unsubs.push(
-        onSnapshot(
-          query(
-            collection(db, 'businesses', activeBusinessId, 'sales'),
-            orderBy('createdAt', 'desc'),
-            limit(100),
-          ),
-          (snap) =>
-            setSales(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Sale, 'id'>) }))),
-          (err) =>
-            handleFirestoreError(err, OperationType.LIST, `businesses/${activeBusinessId}/sales`),
-        ),
-      );
-    }
-
-    if (actualIsOwner || actualPerms.customersView || actualPerms.paymentsView) {
-      unsubs.push(
-        onSnapshot(
-          query(
-            collection(db, 'businesses', activeBusinessId, 'ledgerEntries'),
-            orderBy('createdAt', 'desc'),
-            limit(150),
-          ),
-          (snap) =>
-            setLedgerEntries(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LedgerEntry, 'id'>) })),
-            ),
-          (err) =>
-            handleFirestoreError(
-              err,
-              OperationType.LIST,
-              `businesses/${activeBusinessId}/ledgerEntries`,
-            ),
-        ),
-      );
-    }
-
-    return () => {
-      unsubs.forEach((fn) => fn());
-    };
+    return subscribeToWorkspaceCollections(activeBusinessId, actualIsOwner, actualPerms, {
+      onProducts: setProducts,
+      onRawMaterials: setRawMaterials,
+      onRawLogs: setRawLogs,
+      onProductionOrders: setProductionOrders,
+      onPackingOrders: setPackingOrders,
+      onCustomers: setCustomers,
+      onFeriTrips: setFeriTrips,
+      onSales: setSales,
+      onLedgerEntries: setLedgerEntries,
+    });
   }, [authReady, user, activeBusinessId, myMember, actualIsOwner, actualPerms]);
 
   const pendingProdCount = productionOrders.filter((o) => o.status !== 'completed').length;
@@ -410,15 +175,38 @@ function AppShell() {
   const lowRawCount = rawMaterials.filter((m) => m.currentStock <= m.minThreshold).length;
   const activeFeriCount = feriTrips.filter((t) => t.status !== 'returned_settled').length;
 
-  const navItems = useMemo(() => {
-    const items: Array<{
+  const navItems = useMemo<
+    Array<{ id: AppSection; label: string; icon: React.ReactNode; count?: number }>
+  >(() => {
+    if (effectiveBaseType === 'production') {
+      return [
+        {
+          id: 'production',
+          label: 'Production',
+          icon: <Flame className="w-4 h-4" />,
+          count: pendingProdCount > 0 ? pendingProdCount : undefined,
+        },
+      ];
+    }
+
+    if (effectiveBaseType === 'packing') {
+      return [
+        {
+          id: 'packing',
+          label: 'Packing',
+          icon: <PackageCheck className="w-4 h-4" />,
+          count: pendingPackCount > 0 ? pendingPackCount : undefined,
+        },
+      ];
+    }
+
+    const moduleItems: Array<{
       id: AppSection;
       label: string;
       icon: React.ReactNode;
       count?: number;
       visible: boolean;
     }> = [
-      { id: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" />, visible: true },
       {
         id: 'inventory',
         label: 'Inventory & Stock',
@@ -472,14 +260,47 @@ function AppShell() {
         visible: effectiveIsOwner || effectivePerms.canManageRoles,
       },
     ];
-    return items.filter((i) => i.visible);
-  }, [effectiveIsOwner, effectivePerms, lowRawCount, pendingProdCount, pendingPackCount, activeFeriCount]);
+
+    const visibleModules = moduleItems
+      .filter((i) => i.visible)
+      .map(({ id, label, icon, count }) => ({ id, label, icon, count }));
+    const showDashboard = effectiveIsOwner || visibleModules.length > 1;
+    if (!showDashboard) {
+      return visibleModules;
+    }
+
+    return [
+      { id: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      ...visibleModules,
+    ];
+  }, [
+    effectiveBaseType,
+    effectiveIsOwner,
+    effectivePerms,
+    lowRawCount,
+    pendingProdCount,
+    pendingPackCount,
+    activeFeriCount,
+  ]);
 
   useEffect(() => {
     if (!navItems.some((n) => n.id === section)) {
       setSection(navItems[0]?.id || 'overview');
     }
   }, [navItems, section]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileNavOpen]);
 
   if (!authReady || setupLoading || !user || !activeBusinessId || !business || !myMember) {
     return (
@@ -501,9 +322,9 @@ function AppShell() {
   }).format(new Date());
 
   return (
-    <div className="min-h-screen bg-[#F6F5F1] flex">
+    <div className="min-h-screen bg-[#F6F5F1] flex overflow-x-clip">
       {/* Espresso Charcoal Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#181614] text-[#F5F3EE] border-r border-stone-800/80">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] bg-[#181614] text-[#F5F3EE] border-r border-stone-800/80">
         <div className="h-16 px-5 flex items-center border-b border-stone-800/80">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-sm shrink-0 shadow-sm">
@@ -515,7 +336,7 @@ function AppShell() {
           </div>
         </div>
 
-        <nav className="flex-1 p-3.5 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-3.5 space-y-1 overflow-y-auto touch-scroll">
           {navItems.map((item) => {
             const active = section === item.id;
             return (
@@ -558,7 +379,7 @@ function AppShell() {
           </div>
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={() => signOutAccount()}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-stone-200 border border-stone-700/80 rounded-xl hover:bg-stone-800 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -574,20 +395,26 @@ function AppShell() {
             className="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative w-64 bg-[#181614] text-[#F5F3EE] h-full flex flex-col z-10">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-stone-800">
-              <span className="font-display font-bold text-base text-white truncate">
-                {business.name}
-              </span>
+          <aside className="relative w-72 max-w-[82vw] bg-[#181614] text-[#F5F3EE] h-full flex flex-col z-10 shadow-2xl">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-stone-800">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-xs shrink-0">
+                  NF
+                </div>
+                <span className="font-display font-bold text-sm text-white truncate">
+                  {business.name}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="p-2 text-stone-400 hover:text-white"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-white"
+                aria-label="Close navigation"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+            <nav className="flex-1 p-3 space-y-1 overflow-y-auto touch-scroll">
               {navItems.map((item) => (
                 <button
                   key={item.id}
@@ -596,7 +423,7 @@ function AppShell() {
                     setSection(item.id);
                     setMobileNavOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-xl ${
+                  className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium rounded-xl ${
                     section === item.id
                       ? 'bg-gradient-to-r from-[#D97706] to-[#B45309] text-white'
                       : 'text-stone-300 hover:bg-stone-800'
@@ -607,18 +434,22 @@ function AppShell() {
                     <span>{item.label}</span>
                   </span>
                   {item.count !== undefined && (
-                    <span className="font-mono text-xs">{item.count}</span>
+                    <span className="font-mono tabular-nums text-xs">{item.count}</span>
                   )}
                 </button>
               ))}
             </nav>
-            <div className="p-4 border-t border-stone-800">
+            <div className="p-4 border-t border-stone-800 space-y-3 bg-[#141210] pb-safe">
+              <div>
+                <div className="text-xs font-semibold text-white truncate">{myMember.displayName}</div>
+                <div className="text-xs text-stone-400 mt-0.5">{effectiveRoleName}</div>
+              </div>
               <button
                 type="button"
-                onClick={() => signOut(auth)}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-stone-200 border border-stone-700 rounded-xl"
+                onClick={() => signOutAccount()}
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-stone-200 border border-stone-700 rounded-xl hover:bg-stone-800"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-4 h-4" />
                 Sign Out
               </button>
             </div>
@@ -628,27 +459,38 @@ function AppShell() {
 
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-[#E7E4DC] px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-stone-600 hover:text-stone-900"
-              aria-label="Open navigation"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="flex items-baseline gap-2.5 min-w-0">
-              <h1 className="text-base sm:text-lg font-display font-bold text-stone-900 truncate">
-                {currentNav.label}
-              </h1>
-              <span className="hidden md:inline text-xs text-stone-400 whitespace-nowrap shrink-0">
-                · {todayLabel}
-              </span>
+        <header className="h-[52px] lg:h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E1D8] px-3.5 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {navItems.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center text-stone-700 hover:text-stone-900 rounded-xl hover:bg-stone-100 active:bg-stone-200/70 transition-colors"
+                aria-label="Open navigation"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            ) : (
+              <div className="lg:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-xs shrink-0 shadow-xs">
+                NF
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <h1 className="text-[15px] sm:text-lg font-display font-bold text-stone-900 truncate leading-tight">
+                  {currentNav.label}
+                </h1>
+                <span className="hidden md:inline text-xs text-stone-400 whitespace-nowrap shrink-0">
+                  · {todayLabel}
+                </span>
+              </div>
+              <div className="lg:hidden text-[11px] text-stone-500 truncate leading-tight">
+                {business.name} · {effectiveRoleName}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {actualIsOwner && roles.length > 0 && (
               <div className="flex items-center gap-2">
                 <label className="hidden sm:inline text-xs text-stone-500">
@@ -657,9 +499,10 @@ function AppShell() {
                 <select
                   value={previewRoleId}
                   onChange={(e) => setPreviewRoleId(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-xl text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  aria-label="Preview Role"
+                  className="max-w-[136px] sm:max-w-none min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-xl text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600"
                 >
-                  <option value="">Owner (Full Access)</option>
+                  <option value="">Owner (Full)</option>
                   {roles
                     .filter((r) => r.baseType !== 'owner')
                     .map((r) => (
@@ -670,10 +513,27 @@ function AppShell() {
                 </select>
               </div>
             )}
+
+            {navItems.length === 1 && (
+              <button
+                type="button"
+                onClick={() => signOutAccount()}
+                className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-700 hover:text-stone-900 rounded-xl border border-[#DCD8CE] bg-[#FAF9F6]"
+                aria-label="Sign out"
+                title="Sign Out"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </header>
 
-        <main key={section} className="flex-1 p-4 sm:p-6 max-w-[1360px] w-full mx-auto panel-enter">
+        <main
+          key={section}
+          className={`flex-1 p-3.5 sm:p-6 max-w-[1360px] w-full mx-auto panel-enter ${
+            navItems.length > 1 ? 'pb-20 lg:pb-6' : 'pb-6'
+          }`}
+        >
           {section === 'overview' && (
             <DashboardOverview
               roleName={effectiveRoleName}
@@ -785,6 +645,72 @@ function AppShell() {
             />
           )}
         </main>
+
+        {/* Fixed Compact Mobile Bottom Tab Bar */}
+        {navItems.length > 1 && (
+          <nav
+            aria-label="Mobile sections"
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E1D8] shadow-[0_-4px_18px_rgba(24,22,20,0.05)] pb-safe"
+          >
+            <div className="h-[54px] px-1 flex items-stretch justify-around">
+              {(navItems.length > 4 ? navItems.slice(0, 4) : navItems).map((item) => {
+                const active = section === item.id;
+                const shortLabelMap: Record<AppSection, string> = {
+                  overview: 'Home',
+                  inventory: 'Stock',
+                  raw_materials: 'Kacho',
+                  production: 'Cooking',
+                  packing: 'Packing',
+                  sales_feri: 'Feri',
+                  customers_ledger: 'Khata',
+                  payments_due: 'Dues',
+                  roles_settings: 'Roles',
+                };
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSection(item.id)}
+                    className={`relative flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold transition-colors ${
+                      active ? 'text-[#B45309]' : 'text-stone-500 hover:text-stone-800'
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-[#D97706]" />
+                    )}
+                    <span className="relative">
+                      {item.icon}
+                      {item.count !== undefined && (
+                        <span className="absolute -top-1.5 -right-2.5 px-1 rounded-full bg-[#D97706] text-white text-[9px] leading-tight font-mono tabular-nums">
+                          {item.count}
+                        </span>
+                      )}
+                    </span>
+                    <span className="truncate max-w-full">{shortLabelMap[item.id]}</span>
+                  </button>
+                );
+              })}
+
+              {navItems.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  className={`relative flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold transition-colors ${
+                    !navItems.slice(0, 4).some((n) => n.id === section)
+                      ? 'text-[#B45309]'
+                      : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  {!navItems.slice(0, 4).some((n) => n.id === section) && (
+                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-[#D97706]" />
+                  )}
+                  <Menu className="w-4 h-4" />
+                  <span>More</span>
+                </button>
+              )}
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );

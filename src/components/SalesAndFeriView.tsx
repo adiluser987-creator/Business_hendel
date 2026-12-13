@@ -29,6 +29,7 @@ import {
   StockPackType,
   formatCurrency,
 } from '../types/business';
+import { BottomSheetModal } from './BottomSheetModal';
 
 interface SalesAndFeriViewProps {
   bizId: string;
@@ -321,14 +322,14 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
   const saleTotal = saleLines.reduce((s, l) => s + l.lineTotal, 0);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 bg-[#EAE7DF] rounded-xl">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-1 p-1 bg-[#EAE7DF] rounded-xl overflow-x-auto max-w-full no-scrollbar">
           {permissions.feriView && (
             <button
               type="button"
               onClick={() => setTab('feri')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 tab === 'feri'
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
@@ -345,7 +346,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 setTab('home_loose');
                 setSaleLines([]);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 tab === 'home_loose'
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
@@ -359,7 +360,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
             <button
               type="button"
               onClick={() => setTab('orders_history')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 tab === 'orders_history'
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
@@ -380,7 +381,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
               setLoadOpen(true);
             }}
             disabled={products.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             First Load Feri
@@ -392,8 +393,8 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
       {tab === 'feri' && (
         <div className="space-y-4">
           {feriTrips.length === 0 ? (
-            <div className="bg-white border border-[#E7E4DC] rounded-2xl p-12 text-center text-xs text-stone-500">
-              No Feri trips logged yet. Click "First Load Feri" to load packets/loose stock onto a vehicle and check what sells on route.
+            <div className="bg-white border border-[#E7E4DC] rounded-2xl p-10 sm:p-12 text-center text-xs text-stone-500">
+              No Feri trips logged yet. Tap &quot;First Load Feri&quot; to load packets/loose stock onto a vehicle and check what sells on route.
             </div>
           ) : (
             feriTrips.map((trip) => {
@@ -403,8 +404,8 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                   : 0;
 
               return (
-                <div key={trip.id} className="bg-white border border-[#E7E4DC] rounded-2xl p-5 sm:p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#ECE9E1] pb-4">
+                <div key={trip.id} className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 border-b border-[#ECE9E1] pb-4">
                     <div>
                       <div className="text-base font-display font-bold text-stone-900">
                         {trip.routeArea} · {trip.driverName}
@@ -431,7 +432,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openFeriSale(trip)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
+                            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
                           >
                             <ShoppingBag className="w-3.5 h-3.5" />
                             Record Route Sale
@@ -439,10 +440,10 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openSettleModal(trip)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 whitespace-nowrap shrink-0"
+                            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 whitespace-nowrap shrink-0"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            Check What Sold & Settle
+                            Check & Settle
                           </button>
                         </>
                       )}
@@ -450,7 +451,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                         <button
                           type="button"
                           onClick={() => deleteFeriTrip(bizId, trip.id)}
-                          className="p-2 text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                          className="p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-xl hover:bg-red-50"
                           title="Delete Feri Trip"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -461,10 +462,10 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
 
                   {/* Sell-Through Progress */}
                   <div className="mt-4 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center justify-between text-xs gap-2">
                       <span className="text-stone-500">Route Sell-Through</span>
-                      <span className="font-mono tabular-nums font-semibold text-stone-900">
-                        {soldPct}% sold ({formatCurrency(trip.totalSoldValue)} /{' '}
+                      <span className="font-mono tabular-nums font-semibold text-stone-900 text-right">
+                        {soldPct}% ({formatCurrency(trip.totalSoldValue)} /{' '}
                         {formatCurrency(trip.totalLoadedValue)})
                       </span>
                     </div>
@@ -473,7 +474,38 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-4 overflow-x-auto">
+                  {/* Mobile Loaded Items Cards */}
+                  <div className="sm:hidden mt-4 divide-y divide-[#ECE9E1] border border-[#ECE9E1] rounded-xl">
+                    {trip.loadedItems.map((item) => (
+                      <div key={item.itemKey} className="p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-stone-900">
+                            {item.productName} · {PACK_TYPE_META[item.packType].shortLabel}
+                          </span>
+                          <span className="text-xs font-mono tabular-nums text-stone-500">
+                            {formatCurrency(item.unitPrice)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
+                          <div>
+                            <span className="text-[10px] text-stone-500 block font-sans">Loaded</span>
+                            <span className="font-semibold text-stone-900">{item.loadedQty}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-stone-500 block font-sans">Sold</span>
+                            <span className="font-bold text-emerald-700">{item.soldQty}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-stone-500 block font-sans">Leftover</span>
+                            <span className="font-semibold text-amber-700">{item.returnedQty}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Loaded Items Table */}
+                  <div className="hidden sm:block mt-4 overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="text-stone-500 border-b border-[#ECE9E1]">
@@ -508,7 +540,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                     </table>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-[#ECE9E1] flex flex-wrap gap-6 text-xs">
+                  <div className="mt-4 pt-3 border-t border-[#ECE9E1] flex flex-wrap gap-4 sm:gap-6 text-xs">
                     <div>
                       <span className="text-stone-500">Cash Collected: </span>
                       <span className="font-mono tabular-nums font-bold text-stone-900">
@@ -531,8 +563,8 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
 
       {/* HOME LOOSE SELLING (1KG+) & CUSTOM ORDERS */}
       {tab === 'home_loose' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white border border-[#E7E4DC] rounded-2xl p-6 space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+          <div className="lg:col-span-2 bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div>
               <h3 className="text-base font-display font-bold text-stone-900">
                 Home Loose Selling (1 kg+) & Customer-Ordered Items
@@ -550,7 +582,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 <select
                   value={saleCustomerId}
                   onChange={(e) => handleCustomerChange(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
                 >
                   <option value="">Walk-in Customer (Base Price)</option>
                   {customers.map((c) => (
@@ -567,7 +599,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                     type="text"
                     value={walkinName}
                     onChange={(e) => setWalkinName(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                    className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
                   />
                 </div>
               )}
@@ -581,7 +613,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 <select
                   value={homeProdId || products[0]?.id || ''}
                   onChange={(e) => setHomeProdId(e.target.value)}
-                  className="sm:col-span-2 px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                  className="sm:col-span-2 min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -596,7 +628,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                   value={homeKg}
                   onChange={(e) => setHomeKg(e.target.value)}
                   placeholder="Weight (kg)"
-                  className="px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                  className="min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
                 />
                 <div className="flex gap-2">
                   <input
@@ -605,12 +637,12 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                     value={homeCustomRate}
                     onChange={(e) => setHomeCustomRate(e.target.value)}
                     placeholder="Rate/kg"
-                    className="w-full px-2.5 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                    className="w-full min-h-[44px] px-2.5 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
                   />
                   <button
                     type="button"
                     onClick={addHomeLooseLine}
-                    className="px-3.5 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
+                    className="px-4 py-2 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
                   >
                     Add
                   </button>
@@ -619,14 +651,14 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
             </div>
 
             {saleLines.length > 0 && (
-              <div className="border border-[#E7E4DC] rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="border border-[#E7E4DC] rounded-xl overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[340px]">
                   <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
                     <tr>
                       <th className="py-2.5 px-3">Item</th>
                       <th className="py-2.5 px-3 text-right">Qty / Kg</th>
                       <th className="py-2.5 px-3 text-right">Rate</th>
-                      <th className="py-2.5 px-3 text-right">Line Total</th>
+                      <th className="py-2.5 px-3 text-right">Total</th>
                       <th className="py-2.5 px-3"></th>
                     </tr>
                   </thead>
@@ -636,11 +668,11 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                         <td className="py-2.5 px-3 font-semibold text-stone-900">
                           {line.productName} ({PACK_TYPE_META[line.packType].shortLabel})
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono">{line.quantity} kg</td>
-                        <td className="py-2.5 px-3 text-right font-mono">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums">{line.quantity} kg</td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                           {formatCurrency(line.unitPrice)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold">
                           {formatCurrency(line.lineTotal)}
                         </td>
                         <td className="py-2.5 px-3 text-right">
@@ -649,7 +681,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                             onClick={() =>
                               setSaleLines((prev) => prev.filter((_, idx) => idx !== i))
                             }
-                            className="text-stone-400 hover:text-red-700"
+                            className="px-2 py-1 text-stone-400 hover:text-red-700"
                           >
                             Remove
                           </button>
@@ -662,7 +694,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
             )}
           </div>
 
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-6 space-y-4 h-fit">
+          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6 space-y-4 h-fit">
             <h3 className="text-sm font-display font-bold text-stone-900">Bill & Payment</h3>
             <div className="flex items-center justify-between border-b border-[#ECE9E1] pb-3">
               <span className="text-xs text-stone-500">Total Bill</span>
@@ -672,7 +704,30 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-stone-700">Paid Today (₹)</label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-medium text-stone-700">Paid Today (₹)</label>
+                {saleTotal > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPaidInput(String(saleTotal))}
+                      className="min-h-[32px] px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-lg hover:bg-stone-100 text-stone-800"
+                    >
+                      Full Cash
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaidInput('0');
+                        setPaymentMode('credit_bill');
+                      }}
+                      className="min-h-[32px] px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-lg hover:bg-stone-100 text-amber-800"
+                    >
+                      All Credit
+                    </button>
+                  </div>
+                )}
+              </div>
               <input
                 type="number"
                 min="0"
@@ -680,7 +735,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 value={paidInput}
                 onChange={(e) => setPaidInput(e.target.value)}
                 placeholder={String(saleTotal)}
-                className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
               />
               <div className="mt-1 text-[11px] text-stone-500 font-mono">
                 Pending Due: {formatCurrency(Math.max(0, saleTotal - (Number(paidInput) || 0)))}
@@ -694,7 +749,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 onChange={(e) =>
                   setPaymentMode(e.target.value as 'cash' | 'upi' | 'bank' | 'credit_bill')
                 }
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
               >
                 <option value="cash">Cash</option>
                 <option value="upi">UPI</option>
@@ -710,16 +765,16 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 value={saleNotes}
                 onChange={(e) => setSaleNotes(e.target.value)}
                 placeholder="Home loose pack / special order note"
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
               />
             </div>
 
-            <label className="flex items-start gap-2 text-xs text-stone-600 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-stone-600 cursor-pointer py-1">
               <input
                 type="checkbox"
                 checked={alsoCreateProdOrder}
                 onChange={(e) => setAlsoCreateProdOrder(e.target.checked)}
-                className="mt-0.5 rounded border-stone-300 text-amber-600"
+                className="mt-0.5 w-4 h-4 rounded border-stone-300 text-amber-600"
               />
               <span>
                 Also send to Production Queue as a fresh Customer-Ordered batch
@@ -737,7 +792,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                       !alsoCreateProdOrder,
                     )
                   }
-                  className="w-full py-2.5 px-4 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700 disabled:opacity-50"
+                  className="w-full min-h-[44px] py-2.5 px-4 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700 disabled:opacity-50"
                 >
                   {busy
                     ? 'Recording...'
@@ -754,7 +809,65 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
       {/* SALES HISTORY */}
       {tab === 'orders_history' && (
         <div className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Mobile Sales Cards */}
+          <div className="md:hidden divide-y divide-[#ECE9E1]">
+            {sales.length === 0 ? (
+              <div className="py-10 px-4 text-center text-xs text-stone-500">
+                No sales recorded yet.
+              </div>
+            ) : (
+              sales.map((sale) => (
+                <div key={sale.id} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-stone-900 truncate">{sale.customerName}</div>
+                      <div className="text-xs text-stone-500 capitalize">
+                        {sale.saleChannel.replace('_', ' ')} ·{' '}
+                        <span
+                          className={
+                            sale.paymentStatus === 'paid'
+                              ? 'text-emerald-700 font-semibold'
+                              : sale.paymentStatus === 'partial'
+                                ? 'text-amber-700 font-semibold'
+                                : 'text-red-700 font-semibold'
+                          }
+                        >
+                          {sale.paymentStatus}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono tabular-nums font-bold text-sm text-stone-900">
+                        {formatCurrency(sale.totalAmount)}
+                      </span>
+                      {permissions.salesDelete && (
+                        <button
+                          type="button"
+                          onClick={() => deleteSaleRecord(bizId, sale.id)}
+                          className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                          title="Delete sale"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-xs text-stone-600 leading-relaxed">
+                    {sale.items
+                      .map((i) => `${i.productName} (${i.quantity} ${i.packType === 'loose_kg' ? 'kg' : 'pkt'})`)
+                      .join(', ')}
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-mono tabular-nums pt-1 border-t border-[#F0EDE5]">
+                    <span className="text-emerald-700">Paid: {formatCurrency(sale.paidAmount)}</span>
+                    <span className="text-amber-700 font-semibold">Due: {formatCurrency(sale.dueAmount)}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E7E4DC] bg-[#FAF9F6] text-xs font-medium text-stone-500">
@@ -816,7 +929,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                           <button
                             type="button"
                             onClick={() => deleteSaleRecord(bizId, sale.id)}
-                            className="p-1.5 text-stone-400 hover:text-red-700 rounded-md hover:bg-red-50"
+                            className="p-2 text-stone-400 hover:text-red-700 rounded-md hover:bg-red-50"
                             title="Delete sale"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -833,179 +946,180 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
       )}
 
       {/* MODAL: FIRST LOAD FERI */}
-      {loadOpen && (
-        <div className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base font-display font-bold text-stone-900">First Load Feri Vehicle</h3>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Select packed packets or loose stock to load onto the Feri cart/van. Warehouse stock is deducted on load and unsold leftovers return on settlement.
-            </p>
-            <form onSubmit={handleCreateFeriLoad} className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Trip Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={tripDate}
-                    onChange={(e) => setTripDate(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Driver / Salesman</label>
-                  <input
-                    type="text"
-                    required
-                    value={driverName}
-                    onChange={(e) => setDriverName(e.target.value)}
-                    placeholder="e.g., Rameshbhai"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Feri Route Area</label>
-                  <input
-                    type="text"
-                    required
-                    value={routeArea}
-                    onChange={(e) => setRouteArea(e.target.value)}
-                    placeholder="e.g., City East Shops"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="border-t border-[#ECE9E1] pt-3">
-                <div className="text-xs font-semibold text-stone-700 mb-2">Add Items to Load</div>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                  <select
-                    value={selProdId}
-                    onChange={(e) => setSelProdId(e.target.value)}
-                    className="px-2.5 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
-                  >
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={selPackType}
-                    onChange={(e) => setSelPackType(e.target.value as StockPackType)}
-                    className="px-2.5 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
-                  >
-                    {(Object.keys(PACK_TYPE_META) as StockPackType[]).map((k) => (
-                      <option key={k} value={k}>
-                        {PACK_TYPE_META[k].label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min="1"
-                    step="0.5"
-                    value={selLoadQty}
-                    onChange={(e) => setSelLoadQty(e.target.value)}
-                    placeholder="Qty"
-                    className="px-2.5 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                  <button
-                    type="button"
-                    onClick={addLoadItem}
-                    className="px-3 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
-                  >
-                    Add to Load
-                  </button>
-                </div>
-
-                {loadItems.length > 0 && (
-                  <div className="mt-3 border border-[#E7E4DC] rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
-                        <tr>
-                          <th className="py-2 px-3">Item & Pack</th>
-                          <th className="py-2 px-3 text-right">Load Qty</th>
-                          <th className="py-2 px-3 text-right">Est. Value</th>
-                          <th className="py-2 px-3"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#ECE9E1]">
-                        {loadItems.map((li) => (
-                          <tr key={li.itemKey}>
-                            <td className="py-2 px-3 font-semibold">
-                              {li.productName} · {PACK_TYPE_META[li.packType].shortLabel}
-                            </td>
-                            <td className="py-2 px-3 text-right font-mono">{li.loadedQty}</td>
-                            <td className="py-2 px-3 text-right font-mono">
-                              {formatCurrency(li.loadedQty * li.unitPrice)}
-                            </td>
-                            <td className="py-2 px-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLoadItems((prev) =>
-                                    prev.filter((x) => x.itemKey !== li.itemKey),
-                                  )
-                                }
-                                className="text-red-700 hover:underline"
-                              >
-                                Remove
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-stone-700">Trip Note</label>
-                <input
-                  type="text"
-                  value={tripNotes}
-                  onChange={(e) => setTripNotes(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setLoadOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || loadItems.length === 0}
-                  className="px-4 py-2 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700 disabled:opacity-50"
-                >
-                  {busy ? 'Loading...' : 'Start Feri Trip'}
-                </button>
-              </div>
-            </form>
+      <BottomSheetModal
+        open={loadOpen}
+        onClose={() => setLoadOpen(false)}
+        maxWidthClass="max-w-2xl"
+        title="First Load Feri Vehicle"
+        subtitle="Load packed packets or loose stock onto the route vehicle; unsold leftovers return on settlement."
+      >
+        <form onSubmit={handleCreateFeriLoad} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Trip Date</label>
+              <input
+                type="date"
+                required
+                value={tripDate}
+                onChange={(e) => setTripDate(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Driver / Salesman</label>
+              <input
+                type="text"
+                required
+                value={driverName}
+                onChange={(e) => setDriverName(e.target.value)}
+                placeholder="e.g., Rameshbhai"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Feri Route Area</label>
+              <input
+                type="text"
+                required
+                value={routeArea}
+                onChange={(e) => setRouteArea(e.target.value)}
+                placeholder="e.g., City East Shops"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="border-t border-[#ECE9E1] pt-3">
+            <div className="text-xs font-semibold text-stone-700 mb-2">Add Items to Load</div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <select
+                value={selProdId}
+                onChange={(e) => setSelProdId(e.target.value)}
+                className="min-h-[44px] px-2.5 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={selPackType}
+                onChange={(e) => setSelPackType(e.target.value as StockPackType)}
+                className="min-h-[44px] px-2.5 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+              >
+                {(Object.keys(PACK_TYPE_META) as StockPackType[]).map((k) => (
+                  <option key={k} value={k}>
+                    {PACK_TYPE_META[k].label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min="1"
+                step="0.5"
+                value={selLoadQty}
+                onChange={(e) => setSelLoadQty(e.target.value)}
+                placeholder="Qty"
+                className="min-h-[44px] px-2.5 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+              />
+              <button
+                type="button"
+                onClick={addLoadItem}
+                className="min-h-[44px] px-3 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
+              >
+                Add to Load
+              </button>
+            </div>
+
+            {loadItems.length > 0 && (
+              <div className="mt-3 border border-[#E7E4DC] rounded-xl overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[320px]">
+                  <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
+                    <tr>
+                      <th className="py-2 px-3">Item & Pack</th>
+                      <th className="py-2 px-3 text-right">Load Qty</th>
+                      <th className="py-2 px-3 text-right">Est. Value</th>
+                      <th className="py-2 px-3"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECE9E1]">
+                    {loadItems.map((li) => (
+                      <tr key={li.itemKey}>
+                        <td className="py-2 px-3 font-semibold">
+                          {li.productName} · {PACK_TYPE_META[li.packType].shortLabel}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">{li.loadedQty}</td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          {formatCurrency(li.loadedQty * li.unitPrice)}
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLoadItems((prev) =>
+                                prev.filter((x) => x.itemKey !== li.itemKey),
+                              )
+                            }
+                            className="min-h-[36px] px-2.5 py-1 text-red-700 hover:underline rounded-lg"
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-700">Trip Note</label>
+            <input
+              type="text"
+              value={tripNotes}
+              onChange={(e) => setTripNotes(e.target.value)}
+              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setLoadOpen(false)}
+              className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy || loadItems.length === 0}
+              className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700 disabled:opacity-50"
+            >
+              {busy ? 'Loading...' : 'Start Feri Trip'}
+            </button>
+          </div>
+        </form>
+      </BottomSheetModal>
 
       {/* MODAL: RECORD ROUTE SALE ON FERI */}
-      {saleModalTrip && (
-        <div className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto space-y-4">
-            <h3 className="text-base font-display font-bold text-stone-900">
-              Record Route Sale · {saleModalTrip.routeArea}
-            </h3>
+      <BottomSheetModal
+        open={Boolean(saleModalTrip)}
+        onClose={() => setSaleModalTrip(null)}
+        maxWidthClass="max-w-2xl"
+        title={saleModalTrip ? `Record Route Sale · ${saleModalTrip.routeArea}` : ''}
+        subtitle="Tap loaded items below and adjust quantities with +/- steppers"
+      >
+        {saleModalTrip && (
+          <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-stone-700">Customer</label>
                 <select
                   value={saleCustomerId}
                   onChange={(e) => handleCustomerChange(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
                 >
                   <option value="">Walk-in Customer</option>
                   {customers.map((c) => (
@@ -1022,7 +1136,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                     type="text"
                     value={walkinName}
                     onChange={(e) => setWalkinName(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                    className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
                   />
                 </div>
               )}
@@ -1040,51 +1154,87 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                       key={li.itemKey}
                       type="button"
                       onClick={() => addFeriSaleLine(li)}
-                      className="px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-xl hover:bg-[#FAF9F6] text-left"
+                      className="px-3 py-2 min-h-[44px] text-xs font-semibold border border-[#DCD8CE] bg-[#FAF9F6] rounded-xl hover:bg-stone-100 text-left"
                     >
-                      {li.productName} · {PACK_TYPE_META[li.packType].shortLabel} (Left: {li.returnedQty})
+                      + {li.productName} · {PACK_TYPE_META[li.packType].shortLabel} (Left: {li.returnedQty})
                     </button>
                   ))}
               </div>
             </div>
 
             {saleLines.length > 0 && (
-              <div className="border border-[#E7E4DC] rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="border border-[#E7E4DC] rounded-xl overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[340px]">
                   <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
                     <tr>
                       <th className="py-2 px-3">Item</th>
-                      <th className="py-2 px-3 text-right">Qty</th>
-                      <th className="py-2 px-3 text-right">Price</th>
+                      <th className="py-2 px-2 text-center">Qty</th>
+                      <th className="py-2 px-2 text-right">Price</th>
                       <th className="py-2 px-3 text-right">Total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECE9E1]">
                     {saleLines.map((l, idx) => (
                       <tr key={idx}>
-                        <td className="py-2 px-3">
+                        <td className="py-2 px-3 font-medium">
                           {l.productName} ({PACK_TYPE_META[l.packType].shortLabel})
                         </td>
-                        <td className="py-2 px-3 text-right">
-                          <input
-                            type="number"
-                            min="0.5"
-                            step="0.5"
-                            value={l.quantity}
-                            onChange={(e) => {
-                              const q = Math.max(0.5, Number(e.target.value) || 0.5);
-                              setSaleLines((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, quantity: q, lineTotal: Number((q * x.unitPrice).toFixed(2)) }
-                                    : x,
-                                ),
-                              );
-                            }}
-                            className="w-16 px-1.5 py-1 text-right font-mono border border-[#DCD8CE] rounded-lg"
-                          />
+                        <td className="py-2 px-2">
+                          <div className="inline-flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const q = Math.max(0.5, Number((l.quantity - 1).toFixed(2)));
+                                setSaleLines((prev) =>
+                                  prev.map((x, i) =>
+                                    i === idx
+                                      ? { ...x, quantity: q, lineTotal: Number((q * x.unitPrice).toFixed(2)) }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              className="min-h-[38px] min-w-[34px] flex items-center justify-center border border-[#DCD8CE] rounded-lg bg-[#FAF9F6] font-bold text-stone-700"
+                              aria-label="Decrease quantity"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min="0.5"
+                              step="0.5"
+                              value={l.quantity}
+                              onChange={(e) => {
+                                const q = Math.max(0.5, Number(e.target.value) || 0.5);
+                                setSaleLines((prev) =>
+                                  prev.map((x, i) =>
+                                    i === idx
+                                      ? { ...x, quantity: q, lineTotal: Number((q * x.unitPrice).toFixed(2)) }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              className="w-14 min-h-[38px] px-1 py-1 text-center font-mono border border-[#DCD8CE] rounded-lg"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const q = Number((l.quantity + 1).toFixed(2));
+                                setSaleLines((prev) =>
+                                  prev.map((x, i) =>
+                                    i === idx
+                                      ? { ...x, quantity: q, lineTotal: Number((q * x.unitPrice).toFixed(2)) }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              className="min-h-[38px] min-w-[34px] flex items-center justify-center border border-[#DCD8CE] rounded-lg bg-[#FAF9F6] font-bold text-stone-700"
+                              aria-label="Increase quantity"
+                            >
+                              +
+                            </button>
+                          </div>
                         </td>
-                        <td className="py-2 px-3 text-right">
+                        <td className="py-2 px-2 text-right">
                           <input
                             type="number"
                             min="0"
@@ -1099,10 +1249,10 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                                 ),
                               );
                             }}
-                            className="w-20 px-1.5 py-1 text-right font-mono border border-[#DCD8CE] rounded-lg"
+                            className="w-18 min-h-[38px] px-1.5 py-1 text-right font-mono border border-[#DCD8CE] rounded-lg"
                           />
                         </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold">
+                        <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">
                           {formatCurrency(l.lineTotal)}
                         </td>
                       </tr>
@@ -1112,17 +1262,40 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#ECE9E1]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#ECE9E1]">
               <div>
-                <label className="block text-xs font-medium text-stone-700">
-                  Paid Now (Total: {formatCurrency(saleTotal)})
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-stone-700">
+                    Paid Now ({formatCurrency(saleTotal)})
+                  </label>
+                  {saleTotal > 0 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setPaidInput(String(saleTotal))}
+                        className="min-h-[30px] px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-md text-stone-800"
+                      >
+                        Full
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaidInput('0');
+                          setPaymentMode('credit_bill');
+                        }}
+                        className="min-h-[30px] px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-md text-amber-800"
+                      >
+                        Credit
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <input
                   type="number"
                   min="0"
                   value={paidInput}
                   onChange={(e) => setPaidInput(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
                 />
               </div>
               <div>
@@ -1132,7 +1305,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                   onChange={(e) =>
                     setPaymentMode(e.target.value as 'cash' | 'upi' | 'bank' | 'credit_bill')
                   }
-                  className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
                 >
                   <option value="cash">Cash</option>
                   <option value="upi">UPI</option>
@@ -1141,11 +1314,11 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setSaleModalTrip(null)}
-                className="px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
               >
                 Cancel
               </button>
@@ -1153,27 +1326,110 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                 type="button"
                 disabled={busy || saleLines.length === 0}
                 onClick={() => handleSubmitSale('feri', false)}
-                className="px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-50"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-50"
               >
                 {busy ? 'Saving...' : 'Save Route Sale'}
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </BottomSheetModal>
 
       {/* MODAL: SETTLE FERI TRIP */}
-      {settleTrip && (
-        <div className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base font-display font-bold text-stone-900">
-              Check What Sold & Settle · {settleTrip.routeArea}
-            </h3>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Confirm final sold and returned quantities. Returned leftovers are automatically added back to Warehouse Stock.
-            </p>
-            <form onSubmit={handleSettleSubmit} className="mt-4 space-y-4">
-              <table className="w-full text-left text-xs border border-[#E7E4DC] rounded-xl overflow-hidden">
+      <BottomSheetModal
+        open={Boolean(settleTrip)}
+        onClose={() => setSettleTrip(null)}
+        maxWidthClass="max-w-2xl"
+        title={settleTrip ? `Check What Sold & Settle · ${settleTrip.routeArea}` : ''}
+        subtitle="Confirm final sold and returned counts. Unsold leftovers return to Warehouse Stock automatically."
+      >
+        {settleTrip && (
+          <form onSubmit={handleSettleSubmit} className="space-y-4">
+            {/* Mobile Settle Cards */}
+            <div className="sm:hidden divide-y divide-[#ECE9E1] border border-[#E7E4DC] rounded-xl">
+              {settleItems.map((si, idx) => (
+                <div key={si.itemKey} className="p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-stone-900">
+                      {si.productName} · {PACK_TYPE_META[si.packType].shortLabel}
+                    </span>
+                    <span className="text-[11px] font-mono text-stone-500">
+                      Loaded {si.loadedQty} · Ret <strong className="text-amber-700">{si.returnedQty}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s = Math.max(0, Number((si.soldQty - 1).toFixed(2)));
+                        setSettleItems((prev) =>
+                          prev.map((x, i) =>
+                            i === idx
+                              ? { ...x, soldQty: s, returnedQty: Math.max(0, Number((x.loadedQty - s).toFixed(2))) }
+                              : x,
+                          ),
+                        );
+                      }}
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCD8CE] rounded-lg bg-[#FAF9F6] font-bold text-stone-700"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      max={si.loadedQty}
+                      step="0.5"
+                      value={si.soldQty}
+                      onChange={(e) => {
+                        const s = Math.min(si.loadedQty, Math.max(0, Number(e.target.value) || 0));
+                        setSettleItems((prev) =>
+                          prev.map((x, i) =>
+                            i === idx
+                              ? { ...x, soldQty: s, returnedQty: Math.max(0, Number((x.loadedQty - s).toFixed(2))) }
+                              : x,
+                          ),
+                        );
+                      }}
+                      className="flex-1 min-h-[40px] px-2 py-1 text-center font-mono border border-[#DCD8CE] rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s = Math.min(si.loadedQty, Number((si.soldQty + 1).toFixed(2)));
+                        setSettleItems((prev) =>
+                          prev.map((x, i) =>
+                            i === idx
+                              ? { ...x, soldQty: s, returnedQty: Math.max(0, Number((x.loadedQty - s).toFixed(2))) }
+                              : x,
+                          ),
+                        );
+                      }}
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCD8CE] rounded-lg bg-[#FAF9F6] font-bold text-stone-700"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s = si.loadedQty;
+                        setSettleItems((prev) =>
+                          prev.map((x, i) =>
+                            i === idx ? { ...x, soldQty: s, returnedQty: 0 } : x,
+                          ),
+                        );
+                      }}
+                      className="min-h-[40px] px-2.5 text-[11px] font-semibold border border-[#DCD8CE] rounded-lg bg-[#FAF9F6] text-stone-800 whitespace-nowrap"
+                    >
+                      All Sold
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Settle Table */}
+            <div className="hidden sm:block border border-[#E7E4DC] rounded-xl overflow-hidden">
+              <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
                   <tr>
                     <th className="py-2.5 px-3">Item & Pack</th>
@@ -1188,7 +1444,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                       <td className="py-2.5 px-3 font-semibold">
                         {si.productName} · {PACK_TYPE_META[si.packType].shortLabel}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono">{si.loadedQty}</td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums">{si.loadedQty}</td>
                       <td className="py-2.5 px-3 text-right">
                         <input
                           type="number"
@@ -1210,74 +1466,74 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                               ),
                             );
                           }}
-                          className="w-20 px-2 py-1 text-right font-mono border border-[#DCD8CE] rounded-lg"
+                          className="w-20 min-h-[38px] px-2 py-1 text-right font-mono border border-[#DCD8CE] rounded-lg"
                         />
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-amber-700 font-bold">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 font-bold">
                         {si.returnedQty}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">
-                    Total Cash Collected (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={settleCash}
-                    onChange={(e) => setSettleCash(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">
-                    Total Credit Given (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={settleCredit}
-                    onChange={(e) => setSettleCredit(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-              </div>
-
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-stone-700">Settlement Notes</label>
+                <label className="block text-xs font-medium text-stone-700">
+                  Total Cash Collected (₹)
+                </label>
                 <input
-                  type="text"
-                  value={settleNotes}
-                  onChange={(e) => setSettleNotes(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                  type="number"
+                  min="0"
+                  value={settleCash}
+                  onChange={(e) => setSettleCash(e.target.value)}
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
                 />
               </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSettleTrip(null)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-4 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800"
-                >
-                  {busy ? 'Settling...' : 'Confirm & Return Leftovers'}
-                </button>
+              <div>
+                <label className="block text-xs font-medium text-stone-700">
+                  Total Credit Given (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={settleCredit}
+                  onChange={(e) => setSettleCredit(e.target.value)}
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                />
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Settlement Notes</label>
+              <input
+                type="text"
+                value={settleNotes}
+                onChange={(e) => setSettleNotes(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSettleTrip(null)}
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800"
+              >
+                {busy ? 'Settling...' : 'Confirm & Return Leftovers'}
+              </button>
+            </div>
+          </form>
+        )}
+      </BottomSheetModal>
     </div>
   );
 };

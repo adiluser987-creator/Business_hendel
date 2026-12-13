@@ -8,6 +8,7 @@ import {
   Product,
   formatCurrency,
 } from '../types/business';
+import { BottomSheetModal } from './BottomSheetModal';
 
 interface CustomersLedgerViewProps {
   bizId: string;
@@ -125,16 +126,16 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative max-w-xs w-full">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+        <div className="relative sm:max-w-xs w-full">
           <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search customer or route..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#E7E4DC] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
+            className="w-full min-h-[44px] pl-9 pr-3 py-2 text-sm bg-white border border-[#E7E4DC] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
           />
         </div>
 
@@ -142,7 +143,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             Add Customer
@@ -150,9 +151,86 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         <div className="lg:col-span-2 bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Mobile Card List */}
+          <div className="md:hidden divide-y divide-[#ECE9E1]">
+            {filtered.length === 0 ? (
+              <div className="py-10 px-4 text-center text-xs text-stone-500">
+                No customers found. Add customers and set their custom namkeen rates.
+              </div>
+            ) : (
+              filtered.map((c) => (
+                <div
+                  key={c.id}
+                  onClick={() => setSelectedCustomer(c)}
+                  className={`p-4 space-y-2.5 cursor-pointer transition-colors ${
+                    selectedCustomer?.id === c.id ? 'bg-amber-50/60' : 'hover:bg-[#FAF9F6]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-stone-900 truncate">{c.name}</div>
+                      <div className="text-xs text-stone-500 mt-0.5">
+                        {c.routeArea || 'No route'} · {c.phone || 'No phone'}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-[10px] text-stone-500 uppercase tracking-wider">Pending Due</div>
+                      <div className="text-sm font-mono tabular-nums font-bold text-amber-700">
+                        {formatCurrency(c.pendingDue)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-[#F0EDE5]">
+                    <div className="flex items-center gap-3 font-mono tabular-nums">
+                      <span className="text-stone-600">Billed {formatCurrency(c.totalBilled)}</span>
+                      <span className="text-emerald-700">Paid {formatCurrency(c.totalPaid)}</span>
+                    </div>
+                    <div
+                      className="inline-flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCustomer(c)}
+                        className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100"
+                        title="View Ledger"
+                      >
+                        <BookOpen className="w-4 h-4" />
+                      </button>
+                      {permissions.customersWrite && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(c)}
+                          className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100"
+                          title="Edit Customer"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                      )}
+                      {permissions.customersDelete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteCustomer(bizId, c.id);
+                            if (selectedCustomer?.id === c.id) setSelectedCustomer(null);
+                          }}
+                          className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                          title="Delete Customer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E7E4DC] bg-[#FAF9F6] text-xs font-medium text-stone-500">
@@ -202,7 +280,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setSelectedCustomer(c)}
-                            className="p-1.5 text-stone-500 hover:text-stone-900 rounded-md hover:bg-stone-100"
+                            className="p-2 text-stone-500 hover:text-stone-900 rounded-md hover:bg-stone-100"
                             title="View Ledger"
                           >
                             <BookOpen className="w-3.5 h-3.5" />
@@ -211,7 +289,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                             <button
                               type="button"
                               onClick={() => openEdit(c)}
-                              className="p-1.5 text-stone-500 hover:text-stone-900 rounded-md hover:bg-stone-100"
+                              className="p-2 text-stone-500 hover:text-stone-900 rounded-md hover:bg-stone-100"
                               title="Edit Customer & Custom Prices"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -224,7 +302,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                                 deleteCustomer(bizId, c.id);
                                 if (selectedCustomer?.id === c.id) setSelectedCustomer(null);
                               }}
-                              className="p-1.5 text-stone-400 hover:text-red-700 rounded-md hover:bg-red-50"
+                              className="p-2 text-stone-400 hover:text-red-700 rounded-md hover:bg-red-50"
                               title="Delete Customer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -240,16 +318,16 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-5 h-fit">
+        <div className="hidden lg:block bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5 h-fit">
           {!selectedCustomer ? (
-            <div className="py-10 text-center text-xs text-stone-500">
-              Select a customer from the table to inspect their custom pricing rates and Debit/Credit Ledger (Khata).
+            <div className="py-8 sm:py-10 text-center text-xs text-stone-500">
+              Tap a customer to inspect their custom pricing rates and Debit/Credit Ledger (Khata).
             </div>
           ) : (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-2 border-b border-[#ECE9E1] pb-3">
-                <div>
-                  <h3 className="text-base font-display font-bold text-stone-900">
+                <div className="min-w-0">
+                  <h3 className="text-base font-display font-bold text-stone-900 truncate">
                     {selectedCustomer.name}
                   </h3>
                   <div className="text-xs text-stone-500">
@@ -259,7 +337,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => exportCustomerCsv(selectedCustomer)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] text-xs font-semibold border border-[#DCD8CE] rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
                   CSV
@@ -269,19 +347,19 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
               <div className="grid grid-cols-3 gap-2 text-center border-b border-[#ECE9E1] pb-3">
                 <div>
                   <div className="text-[11px] text-stone-500">Billed</div>
-                  <div className="text-xs font-mono font-bold text-stone-900">
+                  <div className="text-xs font-mono tabular-nums font-bold text-stone-900">
                     {formatCurrency(selectedCustomer.totalBilled)}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-stone-500">Paid</div>
-                  <div className="text-xs font-mono font-bold text-emerald-700">
+                  <div className="text-xs font-mono tabular-nums font-bold text-emerald-700">
                     {formatCurrency(selectedCustomer.totalPaid)}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-stone-500">Balance Due</div>
-                  <div className="text-xs font-mono font-bold text-amber-700">
+                  <div className="text-xs font-mono tabular-nums font-bold text-amber-700">
                     {formatCurrency(selectedCustomer.pendingDue)}
                   </div>
                 </div>
@@ -297,8 +375,8 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                       key={p.id}
                       className="flex items-center justify-between px-2.5 py-1.5 bg-[#FAF9F6] rounded-lg"
                     >
-                      <span className="text-stone-600 truncate">{p.name}</span>
-                      <span className="font-mono font-semibold text-stone-900">
+                      <span className="text-stone-600 truncate pr-1">{p.name}</span>
+                      <span className="font-mono tabular-nums font-semibold text-stone-900 shrink-0">
                         {formatCurrency(selectedCustomer.customPrices[p.id] ?? p.defaultPricePerKg)}
                       </span>
                     </div>
@@ -318,16 +396,16 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                   <div className="divide-y divide-[#ECE9E1] max-h-64 overflow-y-auto">
                     {customerEntries.map((entry) => (
                       <div key={entry.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                        <div>
+                        <div className="min-w-0">
                           <div className="font-semibold text-stone-800">
                             {entry.entryType === 'payment_credit' ? 'Payment Received' : 'Bill Debit'}
                           </div>
-                          <div className="text-[11px] text-stone-500">
+                          <div className="text-[11px] text-stone-500 truncate">
                             {entry.entryDate} · {entry.paymentMode} · {entry.referenceNote}
                           </div>
                         </div>
                         <div
-                          className={`font-mono tabular-nums font-bold ${
+                          className={`font-mono tabular-nums font-bold shrink-0 ${
                             entry.entryType === 'payment_credit'
                               ? 'text-emerald-700'
                               : 'text-stone-900'
@@ -346,109 +424,211 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
         </div>
       </div>
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base font-display font-bold text-stone-900">
-              {editing ? `Edit ${editing.name}` : 'Add Customer & Custom Rates'}
-            </h3>
-            <form onSubmit={handleSave} className="mt-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Customer Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
+      {/* Mobile Khata Ledger Sheet */}
+      <div className="lg:hidden">
+        <BottomSheetModal
+          open={Boolean(selectedCustomer)}
+          onClose={() => setSelectedCustomer(null)}
+          title={selectedCustomer?.name || 'Customer Khata'}
+          subtitle={
+            selectedCustomer
+              ? `${selectedCustomer.routeArea || 'No route'} · ${selectedCustomer.phone || 'No phone'}`
+              : undefined
+          }
+        >
+          {selectedCustomer && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#ECE9E1]">
+                <div className="grid grid-cols-3 gap-3 flex-1 text-center">
+                  <div>
+                    <div className="text-[11px] text-stone-500">Billed</div>
+                    <div className="text-xs font-mono tabular-nums font-bold text-stone-900">
+                      {formatCurrency(selectedCustomer.totalBilled)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-stone-500">Paid</div>
+                    <div className="text-xs font-mono tabular-nums font-bold text-emerald-700">
+                      {formatCurrency(selectedCustomer.totalPaid)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-stone-500">Due</div>
+                    <div className="text-xs font-mono tabular-nums font-bold text-amber-700">
+                      {formatCurrency(selectedCustomer.pendingDue)}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Phone</label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Feri Route Area</label>
-                  <input
-                    type="text"
-                    value={routeArea}
-                    onChange={(e) => setRouteArea(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Address</label>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => exportCustomerCsv(selectedCustomer)}
+                  className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] text-xs font-semibold border border-[#DCD8CE] rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CSV
+                </button>
               </div>
 
-              <div className="border-t border-[#ECE9E1] pt-3">
-                <div className="text-xs font-semibold text-stone-700 mb-2">
-                  Custom Rate per kg for This Customer (₹/kg)
+              <div>
+                <div className="text-xs font-semibold text-stone-700 mb-1.5">
+                  Customer Custom Rates (per kg)
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-1.5 text-xs">
                   {products.map((p) => (
-                    <div key={p.id}>
-                      <label className="block text-[11px] text-stone-500">
-                        {p.name} (Base: ₹{p.defaultPricePerKg})
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={customPrices[p.id] ?? ''}
-                        onChange={(e) =>
-                          setCustomPrices((prev) => ({ ...prev, [p.id]: e.target.value }))
-                        }
-                        className="mt-0.5 w-full px-2.5 py-1.5 text-sm font-mono border border-[#DCD8CE] rounded-lg"
-                      />
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between px-2.5 py-2 bg-[#FAF9F6] rounded-lg"
+                    >
+                      <span className="text-stone-600 truncate pr-1">{p.name}</span>
+                      <span className="font-mono tabular-nums font-semibold text-stone-900 shrink-0">
+                        {formatCurrency(selectedCustomer.customPrices[p.id] ?? p.defaultPricePerKg)}
+                      </span>
                     </div>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-stone-700">Notes</label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                />
+                <div className="text-xs font-semibold text-stone-700 mb-2">
+                  Ledger Entries ({customerEntries.length})
+                </div>
+                {customerEntries.length === 0 ? (
+                  <p className="text-xs text-stone-500 py-4 text-center">
+                    No ledger transactions yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[#ECE9E1] max-h-60 overflow-y-auto">
+                    {customerEntries.map((entry) => (
+                      <div key={entry.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-stone-800">
+                            {entry.entryType === 'payment_credit' ? 'Payment Received' : 'Bill Debit'}
+                          </div>
+                          <div className="text-[11px] text-stone-500 truncate">
+                            {entry.entryDate} · {entry.paymentMode} · {entry.referenceNote}
+                          </div>
+                        </div>
+                        <div
+                          className={`font-mono tabular-nums font-bold shrink-0 ${
+                            entry.entryType === 'payment_credit'
+                              ? 'text-emerald-700'
+                              : 'text-stone-900'
+                          }`}
+                        >
+                          {entry.entryType === 'payment_credit' ? '-' : '+'}
+                          {formatCurrency(entry.amount)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+            </div>
+          )}
+        </BottomSheetModal>
+      </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
-                >
-                  {saving ? 'Saving...' : 'Save Customer'}
-                </button>
-              </div>
-            </form>
+      <BottomSheetModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? `Edit ${editing.name}` : 'Add Customer & Custom Rates'}
+        subtitle="Save route contact info and per-kg custom pricing for each namkeen item"
+      >
+        <form onSubmit={handleSave} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Customer Name</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Phone</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
           </div>
-        </div>
-      )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Feri Route Area</label>
+              <input
+                type="text"
+                value={routeArea}
+                onChange={(e) => setRouteArea(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Address</label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="border-t border-[#ECE9E1] pt-3">
+            <div className="text-xs font-semibold text-stone-700 mb-2">
+              Custom Rate per kg for This Customer (₹/kg)
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {products.map((p) => (
+                <div key={p.id}>
+                  <label className="block text-[11px] text-stone-500 truncate">
+                    {p.name} (Base: ₹{p.defaultPricePerKg})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={customPrices[p.id] ?? ''}
+                    onChange={(e) =>
+                      setCustomPrices((prev) => ({ ...prev, [p.id]: e.target.value }))
+                    }
+                    className="mt-0.5 w-full min-h-[44px] px-2.5 py-1.5 text-sm font-mono border border-[#DCD8CE] rounded-lg"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-700">Notes</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
+            >
+              {saving ? 'Saving...' : 'Save Customer'}
+            </button>
+          </div>
+        </form>
+      </BottomSheetModal>
     </div>
   );
 };

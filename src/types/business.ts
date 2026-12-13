@@ -1,4 +1,12 @@
-import { Timestamp } from 'firebase/firestore';
+import type { Timestamp } from 'firebase/firestore';
+
+export type TimestampLike = Timestamp | string | Date | null | undefined;
+
+export interface AppUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+}
 
 export type BaseRoleType = 'owner' | 'production' | 'packing' | 'custom';
 
@@ -62,8 +70,8 @@ export const FULL_OWNER_PERMISSIONS: PermissionMap = {
 
 export const PRODUCTION_MANAGER_PERMISSIONS: PermissionMap = {
   canManageRoles: false,
-  rawMaterialView: true,
-  rawMaterialWrite: true,
+  rawMaterialView: false,
+  rawMaterialWrite: false,
   rawMaterialDelete: false,
   productionView: true,
   productionWrite: true,
@@ -71,7 +79,7 @@ export const PRODUCTION_MANAGER_PERMISSIONS: PermissionMap = {
   packingView: false,
   packingWrite: false,
   packingDelete: false,
-  inventoryView: true,
+  inventoryView: false,
   inventoryWrite: false,
   inventoryDelete: false,
   salesView: false,
@@ -90,7 +98,7 @@ export const PRODUCTION_MANAGER_PERMISSIONS: PermissionMap = {
 
 export const PACKING_MANAGER_PERMISSIONS: PermissionMap = {
   canManageRoles: false,
-  rawMaterialView: true,
+  rawMaterialView: false,
   rawMaterialWrite: false,
   rawMaterialDelete: false,
   productionView: false,
@@ -99,7 +107,7 @@ export const PACKING_MANAGER_PERMISSIONS: PermissionMap = {
   packingView: true,
   packingWrite: true,
   packingDelete: false,
-  inventoryView: true,
+  inventoryView: false,
   inventoryWrite: false,
   inventoryDelete: false,
   salesView: false,
@@ -148,8 +156,8 @@ export interface UserProfile {
   uid: string;
   displayName: string;
   activeBusinessId: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface Business {
@@ -157,8 +165,8 @@ export interface Business {
   name: string;
   ownerId: string;
   currency: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface RoleDefinition {
@@ -167,8 +175,8 @@ export interface RoleDefinition {
   baseType: BaseRoleType;
   description: string;
   permissions: PermissionMap;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface BusinessMember {
@@ -181,8 +189,8 @@ export interface BusinessMember {
   permissions: PermissionMap;
   status: 'active' | 'disabled';
   inviteId: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface BusinessInvite {
@@ -197,8 +205,8 @@ export interface BusinessInvite {
   permissions: PermissionMap;
   status: 'pending' | 'accepted';
   invitedBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export type RawMaterialCategory = 'ingredient' | 'packaging' | 'fuel';
@@ -214,8 +222,8 @@ export interface RawMaterial {
   costPerUnit: number;
   supplierName: string;
   createdBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface RawMaterialLog {
@@ -227,7 +235,7 @@ export interface RawMaterialLog {
   unit: RawMaterialUnit;
   note: string;
   recordedBy: string;
-  createdAt: Timestamp;
+  createdAt: TimestampLike;
 }
 
 export interface PackedCounts {
@@ -270,8 +278,8 @@ export interface Product {
   looseStockKg: number;
   defaultPricePerKg: number;
   packedCounts: PackedCounts;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface RawMaterialUsageItem {
@@ -295,8 +303,8 @@ export interface ProductionOrder {
   notes: string;
   assignedBy: string;
   completedBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export type BrandPackType = 'plain' | 'named' | 'other_name';
@@ -315,8 +323,8 @@ export interface PackingOrder {
   notes: string;
   assignedBy: string;
   completedBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface Customer {
@@ -330,8 +338,8 @@ export interface Customer {
   totalPaid: number;
   pendingDue: number;
   notes: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface FeriLoadItem {
@@ -359,8 +367,8 @@ export interface FeriTrip {
   creditGiven: number;
   notes: string;
   createdBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface SaleLineItem {
@@ -386,8 +394,8 @@ export interface Sale {
   paymentStatus: 'paid' | 'partial' | 'pending';
   notes: string;
   createdBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
 }
 
 export interface LedgerEntry {
@@ -401,7 +409,7 @@ export interface LedgerEntry {
   referenceNote: string;
   entryDate: string;
   createdBy: string;
-  createdAt: Timestamp;
+  createdAt: TimestampLike;
 }
 
 export type AppSection =

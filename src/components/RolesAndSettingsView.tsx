@@ -24,6 +24,7 @@ import {
   RoleDefinition,
   Sale,
 } from '../types/business';
+import { BottomSheetModal } from './BottomSheetModal';
 
 interface RolesAndSettingsViewProps {
   business: Business;
@@ -59,39 +60,35 @@ const MODULE_GROUPS: Array<{
   { label: 'Pending & Due Payments', viewKey: 'paymentsView', writeKey: 'paymentsWrite', deleteKey: 'paymentsDelete' },
 ];
 
-const SETUP_GUIDE_TEXT = `# NamkeenFlow — Complete Installation & Run Guide
+const SETUP_GUIDE_TEXT = `# NamkeenFlow — Free Supabase + Vercel Setup & Run Guide
 
-## Prerequisites
-- Node.js v18+ (recommended v20 LTS)
-- npm v9+
-- A Firebase project with Firestore & Google Authentication enabled
+## Where to Change Database (Supabase <-> Firebase)
+Option 1 (Vercel / .env):
+  VITE_DB_PROVIDER=supabase
+  VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+  VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
 
-## 1. Install Dependencies
+Option 2 (Code file):
+  Edit src/lib/backendConfig.ts (MANUAL_DB_PROVIDER, MANUAL_SUPABASE_URL, MANUAL_SUPABASE_ANON_KEY)
+
+## 1. Free Supabase Setup
+1. Create a free project at https://supabase.com
+2. Open SQL Editor -> New Query, paste the contents of supabase/schema.sql, and click Run.
+3. Copy Project URL and anon public key from Settings -> API.
+4. Enable Google Provider under Authentication -> Providers -> Google, and add your Vercel URL to Authentication -> URL Configuration -> Redirect URLs.
+
+## 2. Free Vercel Deployment
+1. Push this project to GitHub and import it in https://vercel.com.
+2. vercel.json is already configured for Vite + SPA routing.
+3. Add VITE_DB_PROVIDER, VITE_SUPABASE_URL, and VITE_SUPABASE_ANON_KEY in Vercel -> Project Settings -> Environment Variables.
+4. Click Deploy to go live on HTTPS for mobile & desktop.
+
+## 3. Run Locally
 \`\`\`bash
 npm install
-\`\`\`
-
-## 2. Configure Firebase
-1. Ensure \`firebase-applet-config.json\` is in the project root with your Firebase Web App config.
-2. Enable **Google Sign-In** in Firebase Console -> Authentication -> Sign-in method.
-3. Deploy the security rules in \`firestore.rules\` via Firebase CLI:
-   \`\`\`bash
-   npm install -g firebase-tools
-   firebase login
-   firebase deploy --only firestore:rules
-   \`\`\`
-
-## 3. Run in Development
-\`\`\`bash
 npm run dev
 \`\`\`
 Open http://localhost:3000 in your browser.
-
-## 4. Build for Production
-\`\`\`bash
-npm run build
-npm run preview
-\`\`\`
 `;
 
 export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
@@ -175,9 +172,38 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white border border-[#E7E4DC] rounded-2xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE9E1] pb-4">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="bg-[#181614] text-white rounded-2xl p-4 sm:p-6">
+        <div className="text-xs font-medium text-amber-400">
+          How Roles Are Assigned to All Staff
+        </div>
+        <h3 className="mt-1 text-lg font-display font-bold text-white">
+          3-Step Team Role Setup
+        </h3>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="md:border-r md:border-stone-800 md:pr-4">
+            <div className="font-semibold text-white">1. Pick or Create a Role</div>
+            <p className="mt-1 text-stone-300 leading-relaxed">
+              Owner gets full Add, Edit &amp; Delete. Production Manager sees only Production. Packing Manager sees only Packing. Custom Roles let you pick exact module checkboxes.
+            </p>
+          </div>
+          <div className="md:border-r md:border-stone-800 md:pr-4">
+            <div className="font-semibold text-white">2. Invite by Google Email</div>
+            <p className="mt-1 text-stone-300 leading-relaxed">
+              Enter each worker&apos;s Gmail address in Invite Worker below and choose their role. You can invite as many staff members as you need.
+            </p>
+          </div>
+          <div>
+            <div className="font-semibold text-white">3. Automatic Login &amp; Preview</div>
+            <p className="mt-1 text-stone-300 leading-relaxed">
+              When a worker signs in with Google, they automatically see only their assigned screen. You can also test any worker&apos;s exact view using Preview Role in the top bar.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#ECE9E1] pb-4">
           <div>
             <h3 className="text-base font-display font-bold text-stone-900 flex items-center gap-2">
               <Shield className="w-4 h-4 text-amber-700" />
@@ -190,7 +216,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
           <button
             type="button"
             onClick={openCreateRole}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Create Custom Role
@@ -201,7 +227,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
           {roles.map((role) => {
             const canEdit = role.baseType !== 'owner';
             return (
-              <div key={role.id} className="py-3.5 flex flex-wrap items-center justify-between gap-4">
+              <div key={role.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
                 <div>
                   <div className="text-sm font-semibold text-stone-900">
                     {role.name}{' '}
@@ -215,7 +241,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openEditRole(role)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] text-xs font-semibold border border-[#DCD8CE] rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                     Edit Permissions
@@ -229,8 +255,8 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6">
           <h3 className="text-sm font-display font-bold text-stone-900 flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-stone-600" />
             Invite Worker / Staff Member
@@ -248,7 +274,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="e.g., Suresh (Production)"
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
               />
             </div>
             <div>
@@ -259,7 +285,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="worker@gmail.com"
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
               />
             </div>
             <div>
@@ -267,7 +293,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
               <select
                 value={inviteRoleId}
                 onChange={(e) => setInviteRoleId(e.target.value)}
-                className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
               >
                 {roles.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -279,7 +305,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 px-4 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700"
+              className="w-full min-h-[44px] py-2.5 px-4 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700"
             >
               {busy ? 'Sending Invite...' : 'Create Staff Invite'}
             </button>
@@ -292,22 +318,22 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
               </div>
               <div className="divide-y divide-[#ECE9E1]">
                 {invites.map((inv) => (
-                  <div key={inv.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                    <div>
-                      <div className="font-semibold text-stone-900">
+                  <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-stone-900 truncate">
                         {inv.displayName} · {inv.roleName}
                       </div>
-                      <div className="text-stone-500">
+                      <div className="text-stone-500 truncate">
                         {inv.email} · {inv.status}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => deleteInvite(inv.id)}
-                      className="p-1 text-stone-400 hover:text-red-700"
+                      className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 shrink-0 rounded-lg hover:bg-red-50"
                       title="Remove invite"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 ))}
@@ -316,18 +342,18 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
           )}
         </div>
 
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-6 space-y-5">
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6 space-y-5">
           <div>
             <h3 className="text-sm font-display font-bold text-stone-900">Active Team Members</h3>
             <div className="divide-y divide-[#ECE9E1] mt-3">
               {members.map((m) => (
-                <div key={m.uid} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <div>
-                    <div className="font-semibold text-stone-900">{m.displayName}</div>
-                    <div className="text-stone-500">{m.email}</div>
+                <div key={m.uid} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-stone-900 truncate">{m.displayName}</div>
+                    <div className="text-stone-500 truncate">{m.email}</div>
                   </div>
                   {m.uid === business.ownerId ? (
-                    <span className="font-semibold text-amber-700">Owner</span>
+                    <span className="font-semibold text-amber-700 shrink-0">Owner</span>
                   ) : (
                     <select
                       value={m.roleId}
@@ -335,7 +361,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
                         const r = roles.find((x) => x.id === e.target.value);
                         if (r) updateMemberRole(business.id, m, r, m.status);
                       }}
-                      className="px-2.5 py-1.5 text-xs border border-[#DCD8CE] rounded-lg bg-white"
+                      className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 text-xs border border-[#DCD8CE] rounded-xl bg-white"
                     >
                       {roles.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -356,11 +382,11 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
             <p className="text-xs text-stone-500 mt-1">
               Download the step-by-step install/run guide or export a complete JSON backup of all your business data.
             </p>
-            <div className="mt-3 flex flex-wrap gap-2.5">
+            <div className="mt-3 flex flex-col sm:flex-row flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={() => downloadFile('SETUP_GUIDE.md', SETUP_GUIDE_TEXT, 'text/markdown')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download SETUP_GUIDE.md
@@ -374,7 +400,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
                     'application/json',
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#DCD8CE] text-stone-800 rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold border border-[#DCD8CE] text-stone-800 rounded-xl hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export Business Backup (JSON)
@@ -384,92 +410,93 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
         </div>
       </div>
 
-      {roleModalOpen && (
-        <div className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base font-display font-bold text-stone-900">
-              {editingRole ? `Edit Role · ${editingRole.name}` : 'Create Custom Role'}
-            </h3>
-            <form onSubmit={handleSaveRole} className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Role Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={roleName}
-                    onChange={(e) => setRoleName(e.target.value)}
-                    placeholder="e.g., Feri Supervisor, Billing Clerk"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Description</label>
-                  <input
-                    type="text"
-                    value={roleDesc}
-                    onChange={(e) => setRoleDesc(e.target.value)}
-                    placeholder="Short role responsibility"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="border border-[#E7E4DC] rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
-                    <tr>
-                      <th className="py-2.5 px-3">Module</th>
-                      <th className="py-2.5 px-3 text-center">View</th>
-                      <th className="py-2.5 px-3 text-center">Add / Update</th>
-                      <th className="py-2.5 px-3 text-center">Delete</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#ECE9E1]">
-                    {MODULE_GROUPS.map((mod) => (
-                      <tr key={mod.label}>
-                        <td className="py-2.5 px-3 font-semibold text-stone-800">{mod.label}</td>
-                        {([mod.viewKey, mod.writeKey, mod.deleteKey] as const).map((key) => (
-                          <td key={key} className="py-2.5 px-3 text-center">
-                            <input
-                              type="checkbox"
-                              checked={rolePerms[key]}
-                              onChange={(e) =>
-                                setRolePerms((prev) => ({
-                                  ...prev,
-                                  [key]: e.target.checked,
-                                }))
-                              }
-                              className="rounded border-stone-300 text-amber-600 focus:ring-amber-600"
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRoleModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
-                >
-                  {busy ? 'Saving...' : 'Save Role Permissions'}
-                </button>
-              </div>
-            </form>
+      <BottomSheetModal
+        open={roleModalOpen}
+        onClose={() => setRoleModalOpen(false)}
+        maxWidthClass="max-w-2xl"
+        title={editingRole ? `Edit Role · ${editingRole.name}` : 'Create Custom Role'}
+        subtitle="Toggle exact View, Add/Edit, and Delete permissions per business module"
+      >
+        <form onSubmit={handleSaveRole} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Role Name</label>
+              <input
+                type="text"
+                required
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                placeholder="e.g., Feri Supervisor, Billing Clerk"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Description</label>
+              <input
+                type="text"
+                value={roleDesc}
+                onChange={(e) => setRoleDesc(e.target.value)}
+                placeholder="Short role responsibility"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="border border-[#E7E4DC] rounded-xl overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[360px]">
+              <thead className="bg-[#FAF9F6] border-b border-[#E7E4DC] text-stone-500">
+                <tr>
+                  <th className="py-2.5 px-3">Module</th>
+                  <th className="py-2.5 px-2 sm:px-3 text-center">View</th>
+                  <th className="py-2.5 px-2 sm:px-3 text-center">Add/Edit</th>
+                  <th className="py-2.5 px-2 sm:px-3 text-center">Delete</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#ECE9E1]">
+                {MODULE_GROUPS.map((mod) => (
+                  <tr key={mod.label}>
+                    <td className="py-1.5 px-3 font-semibold text-stone-800">{mod.label}</td>
+                    {([mod.viewKey, mod.writeKey, mod.deleteKey] as const).map((key) => (
+                      <td key={key} className="p-0 text-center">
+                        <label className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rolePerms[key]}
+                            onChange={(e) =>
+                              setRolePerms((prev) => ({
+                                ...prev,
+                                [key]: e.target.checked,
+                              }))
+                            }
+                            className="w-5 h-5 rounded border-stone-300 text-amber-600 focus:ring-amber-600"
+                          />
+                        </label>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setRoleModalOpen(false)}
+              className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
+            >
+              {busy ? 'Saving...' : 'Save Role Permissions'}
+            </button>
+          </div>
+        </form>
+      </BottomSheetModal>
     </div>
   );
 };

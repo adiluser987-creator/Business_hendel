@@ -7,6 +7,7 @@ import {
   formatCurrency,
   getPackedTotalKg,
 } from '../types/business';
+import { BottomSheetModal } from './BottomSheetModal';
 
 interface InventoryViewProps {
   bizId: string;
@@ -88,25 +89,25 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-          <div className="relative max-w-xs w-full">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+          <div className="relative sm:max-w-xs w-full">
             <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Kali, Sev, Fafdi, Gathiya..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#E7E4DC] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2 text-sm bg-white border border-[#E7E4DC] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
             />
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 bg-[#EAE7DF] rounded-xl">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#EAE7DF] rounded-xl self-start">
             <button
               type="button"
               onClick={() => setViewMode('cards')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 viewMode === 'cards' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
               }`}
             >
@@ -116,7 +117,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 viewMode === 'table' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
               }`}
             >
@@ -130,7 +131,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             Add Namkeen Item
@@ -140,7 +141,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {viewMode === 'cards' ? (
         filtered.length === 0 ? (
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-12 text-center text-xs text-stone-500">
+          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-10 text-center text-xs text-stone-500">
             No namkeen stock items found. Add Kali, Sev, Fafdi, Gathiya or custom items to begin.
           </div>
         ) : (
@@ -153,22 +154,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               return (
                 <div
                   key={p.id}
-                  className="bg-white border border-[#E7E4DC] rounded-2xl p-5 space-y-4 shadow-[0_1px_3px_rgba(24,22,20,0.03)] hover:border-stone-300 transition-colors"
+                  className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_1px_3px_rgba(24,22,20,0.03)] hover:border-stone-300 transition-colors"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-lg font-display font-bold text-stone-900">{p.name}</h3>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-display font-bold text-stone-900 truncate">{p.name}</h3>
                       <div className="text-xs text-stone-500 mt-0.5">
-                        {p.category === 'custom_order' ? 'Customer Order Item' : 'Standard Line'} · Base{' '}
+                        {p.category === 'custom_order' ? 'Customer Order' : 'Standard'} · Base{' '}
                         <span className="font-mono text-stone-800 font-semibold">
                           {formatCurrency(p.defaultPricePerKg)}/kg
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="text-right">
-                        <div className="text-lg font-display font-bold font-mono tabular-nums text-stone-900">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="text-right mr-1">
+                        <div className="text-base sm:text-lg font-display font-bold font-mono tabular-nums text-stone-900">
                           {totalKg.toFixed(1)} kg
                         </div>
                         <div className="text-[11px] text-stone-400">Total Stock</div>
@@ -177,20 +178,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => openEdit(p)}
-                          className="p-2 text-stone-500 hover:text-stone-900 rounded-lg hover:bg-[#FAF9F6] border border-transparent hover:border-[#E7E4DC]"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-600 hover:text-stone-900 rounded-xl hover:bg-[#FAF9F6] border border-[#E7E4DC]"
                           title="Edit stock"
+                          aria-label={`Edit ${p.name}`}
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4" />
                         </button>
                       )}
                       {permissions.inventoryDelete && (
                         <button
                           type="button"
                           onClick={() => deleteProduct(bizId, p.id)}
-                          className="p-2 text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-red-700 rounded-xl hover:bg-red-50 border border-[#E7E4DC]"
                           title="Delete item"
+                          aria-label={`Delete ${p.name}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -200,10 +203,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-amber-700 font-semibold font-mono tabular-nums">
-                        Loose Bulk: {p.looseStockKg.toFixed(1)} kg
+                        Loose: {p.looseStockKg.toFixed(1)} kg
                       </span>
                       <span className="text-stone-700 font-mono tabular-nums font-medium">
-                        Packed Ready: {packedKg.toFixed(1)} kg
+                        Packed: {packedKg.toFixed(1)} kg
                       </span>
                     </div>
                     <div className="h-2.5 w-full bg-[#EAE7DF] rounded-full overflow-hidden flex">
@@ -213,42 +216,42 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   </div>
 
                   {/* 6-Variant Packing Matrix */}
-                  <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-[#ECE9E1] text-xs">
-                    <div className="rounded-xl px-3 py-2.5 bg-[#FAF8F4] border border-[#E7E4DC]">
-                      <div className="text-[11px] font-semibold text-stone-700">Plain Pack</div>
+                  <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#ECE9E1] text-xs">
+                    <div className="rounded-xl px-2.5 py-2 bg-[#FAF8F4] border border-[#E7E4DC]">
+                      <div className="text-[11px] font-semibold text-stone-700 truncate">Plain</div>
                       <div className="mt-1.5 space-y-0.5 font-mono tabular-nums text-stone-900">
                         <div className="flex justify-between">
-                          <span className="text-stone-500">0.5 kg</span>
+                          <span className="text-stone-500">0.5k</span>
                           <span className="font-bold">{p.packedCounts.plain05kg}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-stone-500">1 kg</span>
+                          <span className="text-stone-500">1kg</span>
                           <span className="font-bold">{p.packedCounts.plain1kg}</span>
                         </div>
                       </div>
                     </div>
-                    <div className="rounded-xl px-3 py-2.5 bg-[#FFFBEB] border border-amber-200/80">
-                      <div className="text-[11px] font-semibold text-amber-900">Named Pack</div>
+                    <div className="rounded-xl px-2.5 py-2 bg-[#FFFBEB] border border-amber-200/80">
+                      <div className="text-[11px] font-semibold text-amber-900 truncate">Named</div>
                       <div className="mt-1.5 space-y-0.5 font-mono tabular-nums text-stone-900">
                         <div className="flex justify-between">
-                          <span className="text-amber-800/80">0.5 kg</span>
+                          <span className="text-amber-800/80">0.5k</span>
                           <span className="font-bold">{p.packedCounts.named05kg}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-amber-800/80">1 kg</span>
+                          <span className="text-amber-800/80">1kg</span>
                           <span className="font-bold">{p.packedCounts.named1kg}</span>
                         </div>
                       </div>
                     </div>
-                    <div className="rounded-xl px-3 py-2.5 bg-[#F3F1EC] border border-stone-300/80">
-                      <div className="text-[11px] font-semibold text-stone-800">Other Name</div>
+                    <div className="rounded-xl px-2.5 py-2 bg-[#F3F1EC] border border-stone-300/80">
+                      <div className="text-[11px] font-semibold text-stone-800 truncate">Other</div>
                       <div className="mt-1.5 space-y-0.5 font-mono tabular-nums text-stone-900">
                         <div className="flex justify-between">
-                          <span className="text-stone-600">0.5 kg</span>
+                          <span className="text-stone-600">0.5k</span>
                           <span className="font-bold">{p.packedCounts.other05kg}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-stone-600">1 kg</span>
+                          <span className="text-stone-600">1kg</span>
                           <span className="font-bold">{p.packedCounts.other1kg}</span>
                         </div>
                       </div>
@@ -315,18 +318,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => openEdit(p)}
-                                  className="p-1.5 text-stone-500 hover:text-stone-900 rounded-md hover:bg-stone-100"
+                                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-stone-500 hover:text-stone-900 rounded-lg hover:bg-stone-100"
+                                  title="Edit stock"
                                 >
-                                  <Edit2 className="w-3.5 h-3.5" />
+                                  <Edit2 className="w-4 h-4" />
                                 </button>
                               )}
                               {permissions.inventoryDelete && (
                                 <button
                                   type="button"
                                   onClick={() => deleteProduct(bizId, p.id)}
-                                  className="p-1.5 text-stone-400 hover:text-red-700 rounded-md hover:bg-red-50"
+                                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                                  title="Delete item"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <Trash2 className="w-4 h-4" />
                                 </button>
                               )}
                             </div>
@@ -342,118 +347,116 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl max-w-lg w-full p-6">
-            <h3 className="text-base font-display font-bold text-stone-900">
-              {editing ? `Edit ${editing.name}` : 'Add Namkeen Product'}
-            </h3>
-            <form onSubmit={handleSave} className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Product Name</label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={80}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., Kali, Sev, Fafdi"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Category</label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as 'standard' | 'custom_order')}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
-                  >
-                    <option value="standard">Standard Namkeen</option>
-                    <option value="custom_order">Customer Ordered Item</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Loose Bulk Stock (kg)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={looseStockKg}
-                    onChange={(e) => setLooseStockKg(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Base Price / kg (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={defaultPricePerKg}
-                    onChange={(e) => setDefaultPricePerKg(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="border-t border-[#ECE9E1] pt-3">
-                <div className="text-xs font-semibold text-stone-700 mb-2">
-                  Packed Stock Counts (packets)
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {(
-                    [
-                      ['plain05kg', 'Plain 0.5kg'],
-                      ['plain1kg', 'Plain 1kg'],
-                      ['named05kg', 'Named 0.5kg'],
-                      ['named1kg', 'Named 1kg'],
-                      ['other05kg', 'Other 0.5kg'],
-                      ['other1kg', 'Other 1kg'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <div key={key}>
-                      <label className="block text-[11px] text-stone-500">{label}</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={packedCounts[key]}
-                        onChange={(e) =>
-                          setPackedCounts((prev) => ({
-                            ...prev,
-                            [key]: Math.max(0, Number(e.target.value) || 0),
-                          }))
-                        }
-                        className="mt-0.5 w-full px-2.5 py-1.5 text-sm font-mono border border-[#DCD8CE] rounded-lg"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-60"
-                >
-                  {saving ? 'Saving...' : 'Save Item'}
-                </button>
-              </div>
-            </form>
+      <BottomSheetModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? `Edit ${editing.name}` : 'Add Namkeen Product'}
+        subtitle="Set loose bulk stock, base rate per kg, and 6-pack inventory counts"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Product Name</label>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g., Kali, Sev, Fafdi"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Category</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as 'standard' | 'custom_order')}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+              >
+                <option value="standard">Standard Namkeen</option>
+                <option value="custom_order">Customer Ordered Item</option>
+              </select>
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Loose Bulk Stock (kg)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={looseStockKg}
+                onChange={(e) => setLooseStockKg(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Base Price / kg (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={defaultPricePerKg}
+                onChange={(e) => setDefaultPricePerKg(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="border-t border-[#ECE9E1] pt-3">
+            <div className="text-xs font-semibold text-stone-700 mb-2">
+              Packed Stock Counts (packets)
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {(
+                [
+                  ['plain05kg', 'Plain 0.5kg'],
+                  ['plain1kg', 'Plain 1kg'],
+                  ['named05kg', 'Named 0.5kg'],
+                  ['named1kg', 'Named 1kg'],
+                  ['other05kg', 'Other 0.5kg'],
+                  ['other1kg', 'Other 1kg'],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key}>
+                  <label className="block text-[11px] text-stone-500">{label}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={packedCounts[key]}
+                    onChange={(e) =>
+                      setPackedCounts((prev) => ({
+                        ...prev,
+                        [key]: Math.max(0, Number(e.target.value) || 0),
+                      }))
+                    }
+                    className="mt-0.5 w-full min-h-[44px] px-2.5 py-1.5 text-sm font-mono border border-[#DCD8CE] rounded-lg"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Save Item'}
+            </button>
+          </div>
+        </form>
+      </BottomSheetModal>
     </div>
   );
 };

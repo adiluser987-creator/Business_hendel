@@ -482,8 +482,8 @@ service cloud.firestore {
 
       // Raw Materials
       match /rawMaterials/{materialId} {
-        allow get: if isValidId(businessId) && isValidId(materialId) && hasPerm(businessId, 'rawMaterialView');
-        allow list: if isValidId(businessId) && hasPerm(businessId, 'rawMaterialView');
+        allow get: if isValidId(businessId) && isValidId(materialId) && (hasPerm(businessId, 'rawMaterialView') || hasPerm(businessId, 'productionView'));
+        allow list: if isValidId(businessId) && (hasPerm(businessId, 'rawMaterialView') || hasPerm(businessId, 'productionView'));
         allow create: if isValidId(businessId) && isValidId(materialId) &&
           hasPerm(businessId, 'rawMaterialWrite') &&
           isValidRawMaterial(incoming()) &&
