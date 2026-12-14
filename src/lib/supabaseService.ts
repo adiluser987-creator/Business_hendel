@@ -354,6 +354,44 @@ export async function signInWithGoogleSupabase(): Promise<void> {
   throwIfError(error, 'Google Sign-In');
 }
 
+export async function signInWithEmailSupabase(email: string, password: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !password) {
+    throw new Error('Please enter your email address and password.');
+  }
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password,
+  });
+  throwIfError(error, 'Email Sign-In');
+}
+
+export async function signUpWithEmailSupabase(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<{ needsEmailConfirmation: boolean }> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'Team User';
+  if (!cleanEmail || password.length < 6) {
+    throw new Error('Please enter a valid email and a password with at least 6 characters.');
+  }
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.auth.signUp({
+    email: cleanEmail,
+    password,
+    options: {
+      emailRedirectTo: window.location.origin,
+      data: {
+        full_name: cleanName,
+      },
+    },
+  });
+  throwIfError(error, 'Create Account');
+  return { needsEmailConfirmation: !data.session };
+}
+
 export async function signOutSupabase(): Promise<void> {
   const supabase = getSupabaseClient();
   const { error } = await supabase.auth.signOut();

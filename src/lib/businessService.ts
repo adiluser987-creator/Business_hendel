@@ -1,4 +1,11 @@
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -74,8 +81,10 @@ import {
   saveRawMaterialSb,
   saveRoleDefinitionSb,
   settleFeriTripSb,
+  signInWithEmailSupabase,
   signInWithGoogleSupabase,
   signOutSupabase,
+  signUpWithEmailSupabase,
   subscribeSupabaseAuth,
   subscribeSupabaseWorkspaceCollections,
   subscribeSupabaseWorkspaceMeta,
@@ -119,6 +128,28 @@ export async function signInWithGoogleAccount(): Promise<void> {
     return signInWithGoogleSupabase();
   }
   await signInWithPopup(auth, googleProvider);
+}
+
+export async function signInWithEmailAccount(email: string, password: string): Promise<void> {
+  if (isSupabaseMode()) {
+    return signInWithEmailSupabase(email, password);
+  }
+  await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+}
+
+export async function signUpWithEmailAccount(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<{ needsEmailConfirmation: boolean }> {
+  if (isSupabaseMode()) {
+    return signUpWithEmailSupabase(email, password, displayName);
+  }
+  const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+  if (displayName.trim()) {
+    await updateProfile(cred.user, { displayName: displayName.trim() });
+  }
+  return { needsEmailConfirmation: false };
 }
 
 export async function signOutAccount(): Promise<void> {

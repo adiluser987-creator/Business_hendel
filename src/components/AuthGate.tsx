@@ -3,8 +3,11 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Flame,
   LogOut,
+  Mail,
   PackageCheck,
   ShieldCheck,
   Truck,
@@ -13,8 +16,10 @@ import {
 import {
   acceptInvite,
   createBusinessWorkspace,
+  signInWithEmailAccount,
   signInWithGoogleAccount,
   signOutAccount,
+  signUpWithEmailAccount,
   switchActiveBusiness,
 } from '../lib/businessService';
 import { AppUser, Business, BusinessInvite } from '../types/business';
@@ -36,13 +41,47 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   setupError,
   onWorkspaceReady,
 }) => {
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
   const [businessName, setBusinessName] = useState('Shreeji Namkeen Udyog');
   const [seedSample, setSeedSample] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setInfoMsg('');
+    setBusy(true);
+    try {
+      if (authMode === 'signin') {
+        await signInWithEmailAccount(email, password);
+        setPassword('');
+      } else {
+        const res = await signUpWithEmailAccount(email, password, fullName);
+        setPassword('');
+        if (res.needsEmailConfirmation) {
+          setInfoMsg(
+            'Account created! Check your email inbox and click the confirmation link, then sign in here (or disable "Confirm email" in Supabase -> Authentication -> Providers -> Email for instant login).',
+          );
+          setAuthMode('signin');
+        }
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to authenticate with email.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleGoogleLogin = async () => {
     setErrorMsg('');
+    setInfoMsg('');
     setBusy(true);
     try {
       await signInWithGoogleAccount();
@@ -110,7 +149,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       <div className="min-h-screen bg-[#F6F5F1] flex items-center justify-center p-4 sm:p-8">
         <div className="max-w-5xl w-full bg-white border border-[#E5E1D8] rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_12px_36px_rgba(24,22,20,0.06)]">
           {/* Left Espresso Brand Panel */}
-          <div className="lg:col-span-7 bg-[#181614] text-[#F5F3EE] p-6 sm:p-10 flex flex-col justify-between">
+          <div className="lg:col-span-6 xl:col-span-7 bg-[#181614] text-[#F5F3EE] p-6 sm:p-10 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-lg shadow-sm">
@@ -127,6 +166,17 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 0.5kg and 1kg multi-brand packing, Feri route loading, loose home sales, and
                 customer khata management.
               </p>
+
+              <div className="mt-6 space-y-2.5 text-xs text-stone-300">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Owner, Production, Packing & Custom Role permissions</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Live stock & customer payment ledger synced across devices</span>
+                </div>
+              </div>
             </div>
 
             <div className="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-stone-800 pt-5 sm:pt-6">
@@ -155,38 +205,144 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </div>
 
           {/* Right Auth Action Panel */}
-          <div className="lg:col-span-5 p-6 sm:p-10 flex flex-col justify-center bg-white">
+          <div className="lg:col-span-6 xl:col-span-5 p-6 sm:p-9 flex flex-col justify-center bg-white">
             <h2 className="text-xl font-display font-bold text-stone-900">
               Sign in to Operations
             </h2>
-            <p className="mt-2 text-sm text-stone-600 leading-relaxed">
-              Use your Google account to open your Owner workspace or join your team with your assigned role.
+            <p className="mt-1.5 text-xs sm:text-sm text-stone-600 leading-relaxed">
+              Sign in with your Email &amp; Password to open your Owner workspace or join your team.
             </p>
 
-            <div className="mt-6 space-y-3 border-y border-[#ECE9E1] py-5 text-xs text-stone-600">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Owner, Production, Packing & Custom Role permissions</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>Live stock & customer payment ledger synced across devices</span>
-              </div>
+            {/* Sign In / Create Account Tabs */}
+            <div className="mt-5 grid grid-cols-2 p-1 bg-[#F6F5F1] border border-[#E5E1D8] rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className={`min-h-[40px] text-xs font-semibold rounded-lg transition-colors ${
+                  authMode === 'signin'
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className={`min-h-[40px] text-xs font-semibold rounded-lg transition-colors ${
+                  authMode === 'signup'
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Create Account
+              </button>
             </div>
 
             {errorMsg && (
-              <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
                 {errorMsg}
               </div>
             )}
+
+            {infoMsg && (
+              <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
+                {infoMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleEmailSubmit} className="mt-4 space-y-3.5">
+              {authMode === 'signup' && (
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">Your Name</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g., Ramesh Bhai"
+                    className="mt-1 w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DCD8CE] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700">Email Address</label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="mt-1 w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DCD8CE] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700">Password</label>
+                <div className="relative mt-1">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="w-full min-h-[44px] pl-3.5 pr-11 py-2 text-sm border border-[#DCD8CE] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-500 hover:text-stone-800 rounded-lg"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full min-h-[48px] py-3 px-4 bg-[#D97706] text-white text-sm font-semibold rounded-xl hover:bg-amber-700 transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+              >
+                <Mail className="w-4 h-4" />
+                <span>
+                  {busy
+                    ? 'Please wait...'
+                    : authMode === 'signin'
+                      ? 'Sign In with Email'
+                      : 'Create Account'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+
+            <div className="my-4 flex items-center gap-3 text-[11px] font-medium text-stone-400">
+              <div className="flex-1 h-px bg-[#ECE9E1]" />
+              <span>OR</span>
+              <div className="flex-1 h-px bg-[#ECE9E1]" />
+            </div>
 
             <button
               type="button"
               disabled={busy}
               onClick={handleGoogleLogin}
-              className="mt-6 w-full min-h-[48px] py-3 px-4 bg-[#181614] text-white text-sm font-semibold rounded-xl hover:bg-stone-800 transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+              className="w-full min-h-[46px] py-2.5 px-4 bg-[#FAF9F6] border border-[#DCD8CE] text-stone-800 text-sm font-semibold rounded-xl hover:bg-stone-100 transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
             >
-              <span>{busy ? 'Signing in...' : 'Continue with Google'}</span>
+              <span>Continue with Google</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

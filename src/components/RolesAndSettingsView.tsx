@@ -188,15 +188,15 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
             </p>
           </div>
           <div className="md:border-r md:border-stone-800 md:pr-4">
-            <div className="font-semibold text-white">2. Invite by Google Email</div>
+            <div className="font-semibold text-white">2. Invite by Email Address</div>
             <p className="mt-1 text-stone-300 leading-relaxed">
-              Enter each worker&apos;s Gmail address in Invite Worker below and choose their role. You can invite as many staff members as you need.
+              Enter each worker&apos;s email address in Invite Worker below and choose their role. You can invite as many staff members as you need.
             </p>
           </div>
           <div>
             <div className="font-semibold text-white">3. Automatic Login &amp; Preview</div>
             <p className="mt-1 text-stone-300 leading-relaxed">
-              When a worker signs in with Google, they automatically see only their assigned screen. You can also test any worker&apos;s exact view using Preview Role in the top bar.
+              When a worker signs in using that email (Email/Password or Google), they automatically see only their assigned screen. You can also test any worker&apos;s exact view using Preview Role in the top bar.
             </p>
           </div>
         </div>
@@ -262,7 +262,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
             Invite Worker / Staff Member
           </h3>
           <p className="text-xs text-stone-500 mt-0.5">
-            Enter their Google email and pick a role. When they sign in, they automatically join with those exact permissions.
+            Enter their email address and pick a role. When they sign in (with Email/Password or Google), they automatically join with those exact permissions.
           </p>
 
           <form onSubmit={handleInviteSubmit} className="mt-4 space-y-3">
@@ -278,13 +278,13 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-stone-700">Google Email</label>
+              <label className="block text-xs font-medium text-stone-700">Worker Email</label>
               <input
                 type="email"
                 required
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="worker@gmail.com"
+                placeholder="worker@example.com"
                 className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
               />
             </div>
