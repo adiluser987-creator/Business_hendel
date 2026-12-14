@@ -1,5 +1,17 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Edit3, Flame, LayoutGrid, Play, Plus, Table2, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Edit3,
+  Flame,
+  LayoutGrid,
+  Play,
+  Plus,
+  Table2,
+  Trash2,
+} from 'lucide-react';
 import {
   createProductionOrder,
   deleteProductionOrder,
@@ -12,6 +24,7 @@ import {
   ProductionOrder,
   RawMaterial,
   RawMaterialUsageItem,
+  TimestampLike,
 } from '../types/business';
 import { BottomSheetModal } from './BottomSheetModal';
 
@@ -26,6 +39,67 @@ interface ProductionViewProps {
   orders: ProductionOrder[];
 }
 
+function parseTimestamp(ts: TimestampLike): Date {
+  if (!ts) return new Date();
+  if (ts instanceof Date) return Number.isNaN(ts.getTime()) ? new Date() : ts;
+  if (typeof ts === 'string') {
+    const d = new Date(ts);
+    return Number.isNaN(d.getTime()) ? new Date() : d;
+  }
+  if (typeof ts === 'object' && 'toDate' in ts && typeof ts.toDate === 'function') {
+    return ts.toDate();
+  }
+  if (typeof ts === 'object' && 'seconds' in ts && typeof (ts as { seconds?: unknown }).seconds === 'number') {
+    return new Date((ts as { seconds: number }).seconds * 1000);
+  }
+  return new Date();
+}
+
+function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateHeading(dateKey: string): string {
+  const today = new Date();
+  const todayKey = toLocalDateKey(today);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const yesterdayKey = toLocalDateKey(yesterday);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const tomorrowKey = toLocalDateKey(tomorrow);
+
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  const shortDate = new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(dt);
+
+  if (dateKey === todayKey) return `Today · ${shortDate}`;
+  if (dateKey === yesterdayKey) return `Yesterday · ${shortDate}`;
+  if (dateKey === tomorrowKey) return `Tomorrow · ${shortDate}`;
+  return new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(dt);
+}
+
+function formatEntryDateTime(date: Date): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
 export const ProductionView: React.FC<ProductionViewProps> = ({
   bizId,
   uid,
@@ -38,6 +112,8 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
 }) => {
   const [filter, setFilter] = useState<'active' | 'completed' | 'all'>('active');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [selectedDateKey, setSelectedDateKey] = useState<string>('');
+  const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [productId, setProductId] = useState(products[0]?.id || '');
   const [targetKg, setTargetKg] = useState('30');
@@ -52,11 +128,83 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
   const [completeNotes, setCompleteNotes] = useState('');
   const [usedItems, setUsedItems] = useState<Record<string, string>>({});
 
-  const visibleOrders = orders.filter((o) => {
-    if (filter === 'active') return o.status !== 'completed';
-    if (filter === 'completed') return o.status === 'completed';
-    return true;
-  });
+  const visibleOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (filter === 'active' && o.status === 'completed') return false;
+      if (filter === 'completed' && o.status !== 'completed') return false;
+      if (selectedDateKey) {
+        const key = toLocalDateKey(parseTimestamp(o.createdAt));
+        if (key !== selectedDateKey) return false;
+      }
+      return true;
+    });
+  }, [orders, filter, selectedDateKey]);
+
+  const dateGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        dateKey: string;
+        label: string;
+        items: Array<{ order: ProductionOrder; createdDate: Date }>;
+        totalTargetKg: number;
+        totalProducedKg: number;
+        completedCount: number;
+      }
+    >();
+
+    for (const order of visibleOrders) {
+      const createdDate = parseTimestamp(order.createdAt);
+      const dateKey = toLocalDateKey(createdDate);
+      let group = map.get(dateKey);
+      if (!group) {
+        group = {
+          dateKey,
+          label: formatDateHeading(dateKey),
+          items: [],
+          totalTargetKg: 0,
+          totalProducedKg: 0,
+          completedCount: 0,
+        };
+        map.set(dateKey, group);
+      }
+      group.items.push({ order, createdDate });
+      group.totalTargetKg = Number((group.totalTargetKg + order.targetKg).toFixed(2));
+      group.totalProducedKg = Number((group.totalProducedKg + order.producedKg).toFixed(2));
+      if (order.status === 'completed') group.completedCount += 1;
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+  }, [visibleOrders]);
+
+  const totalTargetAll = useMemo(
+    () => visibleOrders.reduce((s, o) => s + o.targetKg, 0),
+    [visibleOrders],
+  );
+  const totalProducedAll = useMemo(
+    () => visibleOrders.reduce((s, o) => s + o.producedKg, 0),
+    [visibleOrders],
+  );
+
+  const isDateExpanded = (dateKey: string, idx: number) => {
+    if (dateKey in collapsedDates) return !collapsedDates[dateKey];
+    return idx === 0;
+  };
+
+  const toggleDateExpanded = (dateKey: string, currentlyExpanded: boolean) => {
+    setCollapsedDates((prev) => ({
+      ...prev,
+      [dateKey]: currentlyExpanded,
+    }));
+  };
+
+  const setAllDatesExpanded = (expand: boolean) => {
+    const next: Record<string, boolean> = {};
+    for (const g of dateGroups) {
+      next[g.dateKey] = !expand;
+    }
+    setCollapsedDates(next);
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,7 +290,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
   return (
     <div className="space-y-4 sm:space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto max-w-full no-scrollbar pb-0.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1 p-1 bg-[#EAE7DF] rounded-xl shrink-0">
             {(['active', 'completed', 'all'] as const).map((tab) => (
               <button
@@ -184,6 +332,26 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               <Table2 className="w-4 h-4" />
             </button>
           </div>
+
+          <div className="inline-flex items-center gap-1.5 bg-white border border-[#E5E1D8] rounded-xl px-2.5 min-h-[42px]">
+            <Calendar className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+            <input
+              type="date"
+              value={selectedDateKey}
+              onChange={(e) => setSelectedDateKey(e.target.value)}
+              aria-label="Filter by date"
+              className="text-xs font-mono text-stone-800 bg-transparent focus:outline-none py-1"
+            />
+            {selectedDateKey && (
+              <button
+                type="button"
+                onClick={() => setSelectedDateKey('')}
+                className="text-[11px] font-semibold text-amber-700 hover:underline pl-1"
+              >
+                All
+              </button>
+            )}
+          </div>
         </div>
 
         {permissions.productionWrite && (
@@ -206,154 +374,248 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
         )}
       </div>
 
-      {viewMode === 'cards' ? (
-        visibleOrders.length === 0 ? (
-          <div className="bg-white border border-[#E7E4DC] rounded-2xl p-10 text-center text-xs text-stone-500">
-            No production tasks in this queue.
+      {/* Date-Wise Summary Strip */}
+      {visibleOrders.length > 0 && (
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-3.5 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+            <div>
+              <span className="text-stone-500">Total Entries: </span>
+              <span className="font-mono tabular-nums font-bold text-stone-900">
+                {visibleOrders.length}
+              </span>
+              <span className="text-stone-400 ml-1">
+                ({dateGroups.length} {dateGroups.length === 1 ? 'date' : 'dates'})
+              </span>
+            </div>
+            <div>
+              <span className="text-stone-500">Target: </span>
+              <span className="font-mono tabular-nums font-bold text-stone-900">
+                {totalTargetAll.toFixed(1)} kg
+              </span>
+            </div>
+            <div>
+              <span className="text-stone-500">Made: </span>
+              <span className="font-mono tabular-nums font-bold text-emerald-700">
+                {totalProducedAll.toFixed(1)} kg
+              </span>
+            </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleOrders.map((order) => {
-              const canEdit =
-                permissions.productionWrite && (isOwner || order.status !== 'completed');
-              return (
-                <div
-                  key={order.id}
-                  className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_2px_8px_rgba(24,22,20,0.04)] hover:border-stone-300 transition-colors"
+
+          {dateGroups.length > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAllDatesExpanded(true)}
+                className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold border border-[#DCD8CE] rounded-lg text-stone-700 hover:bg-[#FAF9F6]"
+              >
+                Expand All
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllDatesExpanded(false)}
+                className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold border border-[#DCD8CE] rounded-lg text-stone-700 hover:bg-[#FAF9F6]"
+              >
+                Summary Only
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {visibleOrders.length === 0 ? (
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-10 text-center text-xs text-stone-500">
+          {selectedDateKey
+            ? `No production entries found for ${formatDateHeading(selectedDateKey)}.`
+            : 'No production tasks in this queue.'}
+        </div>
+      ) : viewMode === 'cards' ? (
+        <div className="space-y-4">
+          {dateGroups.map((group, idx) => {
+            const expanded = isDateExpanded(group.dateKey, idx);
+            return (
+              <div
+                key={group.dateKey}
+                className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden"
+              >
+                {/* One Row Date Summary Header */}
+                <button
+                  type="button"
+                  onClick={() => toggleDateExpanded(group.dateKey, expanded)}
+                  className="w-full min-h-[54px] px-4 sm:px-5 py-3 bg-[#FAF8F4] hover:bg-[#F4F0E8] transition-colors flex flex-wrap items-center justify-between gap-2 text-left"
                 >
-                  <div>
-                    <div className="p-4 sm:p-5 bg-[#FAF8F4] border-b border-[#E7E4DC] flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-stone-500 truncate">
-                          {order.orderType === 'customer_order'
-                            ? `Customer Order · ${order.customerName || 'Custom'}`
-                            : 'Regular Kitchen Batch'}
-                        </div>
-                        <h3 className="mt-1 text-xl font-display font-bold text-stone-900 flex items-center gap-2">
-                          <Flame className="w-5 h-5 text-amber-600 shrink-0" />
-                          <span className="truncate">{order.productName}</span>
-                        </h3>
-                      </div>
-                      <span
-                        className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
-                          order.status === 'completed'
-                            ? 'text-emerald-700'
-                            : order.status === 'in_progress'
-                              ? 'text-amber-700'
-                              : 'text-stone-700'
-                        }`}
-                      >
-                        {order.status === 'completed'
-                          ? 'Completed'
-                          : order.status === 'in_progress'
-                            ? 'Cooking Now'
-                            : 'Assigned'}
-                      </span>
-                    </div>
-
-                    <div className="px-4 sm:px-5 py-4 grid grid-cols-2 divide-x divide-[#ECE9E1] text-xs">
-                      <div className="pr-3">
-                        <div className="text-stone-500">Target Output</div>
-                        <div className="mt-1 font-mono tabular-nums text-lg font-bold text-stone-900">
-                          {order.targetKg} kg
-                        </div>
-                      </div>
-                      <div className="pl-3">
-                        <div className="text-stone-500">Actual Made</div>
-                        <div className="mt-1 font-mono tabular-nums text-lg font-bold text-emerald-700">
-                          {order.producedKg > 0 ? `${order.producedKg} kg` : 'Pending'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {order.producedKg > 0 && order.targetKg > 0 && (
-                      <div className="px-4 sm:px-5 pb-3">
-                        <div className="h-1.5 w-full bg-[#EFECE4] rounded-full overflow-hidden">
-                          <div
-                            style={{
-                              width: `${Math.min(100, Math.round((order.producedKg / order.targetKg) * 100))}%`,
-                            }}
-                            className={`h-full transition-all ${
-                              order.status === 'completed' ? 'bg-emerald-700' : 'bg-[#D97706]'
-                            }`}
-                          />
-                        </div>
-                      </div>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {expanded ? (
+                      <ChevronDown className="w-4 h-4 text-stone-500 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-stone-500 shrink-0" />
                     )}
-
-                    {order.notes && (
-                      <p className="px-4 sm:px-5 pb-3 text-xs text-stone-600 leading-relaxed">
-                        Note: {order.notes}
-                      </p>
-                    )}
-
-                    {order.rawMaterialsUsed.length > 0 && (
-                      <div className="px-4 sm:px-5 pb-4 text-[11px] font-mono text-stone-500">
-                        Kacho Mall:{' '}
-                        {order.rawMaterialsUsed
-                          .map((u) => `${u.materialName} (${u.quantity}${u.unit})`)
-                          .join(', ')}
-                      </div>
-                    )}
+                    <Calendar className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span className="text-xs sm:text-sm font-display font-bold text-stone-900 truncate">
+                      {group.label}
+                    </span>
                   </div>
 
-                  <div className="px-4 sm:px-5 py-3.5 bg-[#FAF9F6] border-t border-[#ECE9E1] flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 flex-1">
-                      {canEdit && order.status === 'assigned' && (
-                        <button
-                          type="button"
-                          onClick={() => handleStart(order)}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD8CE] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs font-mono tabular-nums">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#181614] text-white text-[11px] font-semibold">
+                      {group.items.length} {group.items.length === 1 ? 'entry' : 'entries'}
+                    </span>
+                    <span className="text-stone-700">
+                      Target <strong className="text-stone-900">{group.totalTargetKg} kg</strong>
+                    </span>
+                    <span className="text-emerald-700">
+                      Made <strong>{group.totalProducedKg} kg</strong>
+                    </span>
+                  </div>
+                </button>
+
+                {expanded && (
+                  <div className="p-3.5 sm:p-5 border-t border-[#ECE9E1] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 bg-[#FCFBF8]">
+                    {group.items.map(({ order, createdDate }) => {
+                      const canEdit =
+                        permissions.productionWrite && (isOwner || order.status !== 'completed');
+                      return (
+                        <div
+                          key={order.id}
+                          className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_2px_8px_rgba(24,22,20,0.04)] hover:border-stone-300 transition-colors"
                         >
-                          <Play className="w-3.5 h-3.5" />
-                          Start
-                        </button>
-                      )}
-                      {canEdit && order.status !== 'completed' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openActionModal(order, 'update')}
-                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD8CE] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            Update
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openActionModal(order, 'complete')}
-                            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 whitespace-nowrap shrink-0"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Complete
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    {permissions.productionDelete && (
-                      <button
-                        type="button"
-                        onClick={() => deleteProductionOrder(bizId, order.id)}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-red-700 rounded-xl hover:bg-red-50 shrink-0"
-                        title="Delete batch"
-                        aria-label="Delete batch"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
+                          <div>
+                            <div className="p-4 sm:p-5 bg-[#FAF8F4] border-b border-[#E7E4DC] flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-medium text-stone-500 truncate">
+                                  {formatEntryDateTime(createdDate)} ·{' '}
+                                  {order.orderType === 'customer_order'
+                                    ? `Customer · ${order.customerName || 'Custom'}`
+                                    : 'Regular Batch'}
+                                </div>
+                                <h3 className="mt-1 text-xl font-display font-bold text-stone-900 flex items-center gap-2">
+                                  <Flame className="w-5 h-5 text-amber-600 shrink-0" />
+                                  <span className="truncate">{order.productName}</span>
+                                </h3>
+                              </div>
+                              <span
+                                className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
+                                  order.status === 'completed'
+                                    ? 'text-emerald-700'
+                                    : order.status === 'in_progress'
+                                      ? 'text-amber-700'
+                                      : 'text-stone-700'
+                                }`}
+                              >
+                                {order.status === 'completed'
+                                  ? 'Completed'
+                                  : order.status === 'in_progress'
+                                    ? 'Cooking Now'
+                                    : 'Assigned'}
+                              </span>
+                            </div>
+
+                            <div className="px-4 sm:px-5 py-4 grid grid-cols-2 divide-x divide-[#ECE9E1] text-xs">
+                              <div className="pr-3">
+                                <div className="text-stone-500">Target Output</div>
+                                <div className="mt-1 font-mono tabular-nums text-lg font-bold text-stone-900">
+                                  {order.targetKg} kg
+                                </div>
+                              </div>
+                              <div className="pl-3">
+                                <div className="text-stone-500">Actual Made</div>
+                                <div className="mt-1 font-mono tabular-nums text-lg font-bold text-emerald-700">
+                                  {order.producedKg > 0 ? `${order.producedKg} kg` : 'Pending'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {order.producedKg > 0 && order.targetKg > 0 && (
+                              <div className="px-4 sm:px-5 pb-3">
+                                <div className="h-1.5 w-full bg-[#EFECE4] rounded-full overflow-hidden">
+                                  <div
+                                    style={{
+                                      width: `${Math.min(100, Math.round((order.producedKg / order.targetKg) * 100))}%`,
+                                    }}
+                                    className={`h-full transition-all ${
+                                      order.status === 'completed' ? 'bg-emerald-700' : 'bg-[#D97706]'
+                                    }`}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {order.notes && (
+                              <p className="px-4 sm:px-5 pb-3 text-xs text-stone-600 leading-relaxed">
+                                Note: {order.notes}
+                              </p>
+                            )}
+
+                            {order.rawMaterialsUsed.length > 0 && (
+                              <div className="px-4 sm:px-5 pb-4 text-[11px] font-mono text-stone-500">
+                                Kacho Mall:{' '}
+                                {order.rawMaterialsUsed
+                                  .map((u) => `${u.materialName} (${u.quantity}${u.unit})`)
+                                  .join(', ')}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="px-4 sm:px-5 py-3.5 bg-[#FAF9F6] border-t border-[#ECE9E1] flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 flex-1">
+                              {canEdit && order.status === 'assigned' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStart(order)}
+                                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD8CE] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
+                                >
+                                  <Play className="w-3.5 h-3.5" />
+                                  Start
+                                </button>
+                              )}
+                              {canEdit && order.status !== 'completed' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openActionModal(order, 'update')}
+                                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD8CE] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    Update
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openActionModal(order, 'complete')}
+                                    className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 whitespace-nowrap shrink-0"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    Complete
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                            {permissions.productionDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteProductionOrder(bizId, order.id)}
+                                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-red-700 rounded-xl hover:bg-red-50 shrink-0"
+                                title="Delete batch"
+                                aria-label="Delete batch"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )
+                )}
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E7E4DC] bg-[#FAF9F6] text-xs font-medium text-stone-500">
-                  <th className="py-3 px-4">Namkeen Item</th>
+                  <th className="py-3 px-4">Date &amp; Namkeen Item</th>
                   <th className="py-3 px-3">Order Type</th>
                   <th className="py-3 px-3 text-right">Target (kg)</th>
                   <th className="py-3 px-3 text-right">Produced (kg)</th>
@@ -363,77 +625,128 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECE9E1] text-sm">
-                {visibleOrders.map((order) => {
-                  const canEdit =
-                    permissions.productionWrite && (isOwner || order.status !== 'completed');
+                {dateGroups.map((group, idx) => {
+                  const expanded = isDateExpanded(group.dateKey, idx);
                   return (
-                    <tr key={order.id} className="hover:bg-[#FAF9F6]">
-                      <td className="py-3 px-4 font-semibold text-stone-900">{order.productName}</td>
-                      <td className="py-3 px-3 text-xs text-stone-600">
-                        {order.orderType === 'customer_order'
-                          ? `Customer: ${order.customerName || 'Custom'}`
-                          : 'Regular Stock'}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
-                        {order.targetKg} kg
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-stone-700">
-                        {order.producedKg > 0 ? `${order.producedKg} kg` : '—'}
-                      </td>
-                      <td className="py-3 px-3 text-xs font-semibold">
-                        {order.status === 'completed' ? (
-                          <span className="text-emerald-700">Completed</span>
-                        ) : order.status === 'in_progress' ? (
-                          <span className="text-amber-700">In Progress</span>
-                        ) : (
-                          <span className="text-stone-700">Assigned</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-xs text-stone-600 max-w-xs">
-                        {order.notes || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {canEdit && order.status === 'assigned' && (
-                            <button
-                              type="button"
-                              onClick={() => handleStart(order)}
-                              className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6]"
-                            >
-                              Start
-                            </button>
-                          )}
-                          {canEdit && order.status !== 'completed' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openActionModal(order, 'update')}
-                                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6]"
-                              >
-                                Update
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openActionModal(order, 'complete')}
-                                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-emerald-700 text-white rounded-lg hover:bg-emerald-800"
-                              >
-                                Complete
-                              </button>
-                            </>
-                          )}
-                          {permissions.productionDelete && (
-                            <button
-                              type="button"
-                              onClick={() => deleteProductionOrder(bizId, order.id)}
-                              className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
-                              aria-label="Delete batch"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                    <React.Fragment key={group.dateKey}>
+                      {/* One-Row Date Summary */}
+                      <tr
+                        onClick={() => toggleDateExpanded(group.dateKey, expanded)}
+                        className="bg-[#FAF8F4] hover:bg-[#F4F0E8] cursor-pointer transition-colors"
+                      >
+                        <td className="py-3 px-4 font-display font-bold text-stone-900">
+                          <div className="flex items-center gap-2">
+                            {expanded ? (
+                              <ChevronDown className="w-4 h-4 text-stone-500 shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-stone-500 shrink-0" />
+                            )}
+                            <Calendar className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                            <span className="text-xs sm:text-sm">{group.label}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-xs font-mono font-semibold text-stone-800">
+                          Total: {group.items.length}{' '}
+                          {group.items.length === 1 ? 'entry' : 'entries'}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs font-bold text-stone-900">
+                          {group.totalTargetKg} kg
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs font-bold text-emerald-700">
+                          {group.totalProducedKg} kg
+                        </td>
+                        <td className="py-3 px-3 text-xs text-stone-600" colSpan={2}>
+                          {group.completedCount}/{group.items.length} completed
+                        </td>
+                        <td className="py-3 px-4 text-right text-xs font-semibold text-amber-700">
+                          {expanded ? 'Hide' : 'View'}
+                        </td>
+                      </tr>
+
+                      {/* Individual Date Entries */}
+                      {expanded &&
+                        group.items.map(({ order, createdDate }) => {
+                          const canEdit =
+                            permissions.productionWrite &&
+                            (isOwner || order.status !== 'completed');
+                          return (
+                            <tr key={order.id} className="hover:bg-[#FAF9F6]">
+                              <td className="py-3 pl-9 pr-4">
+                                <div className="font-semibold text-stone-900">
+                                  {order.productName}
+                                </div>
+                                <div className="text-[11px] font-mono text-stone-500">
+                                  {formatEntryDateTime(createdDate)}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3 text-xs text-stone-600">
+                                {order.orderType === 'customer_order'
+                                  ? `Customer: ${order.customerName || 'Custom'}`
+                                  : 'Regular Stock'}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
+                                {order.targetKg} kg
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono tabular-nums text-stone-700">
+                                {order.producedKg > 0 ? `${order.producedKg} kg` : '—'}
+                              </td>
+                              <td className="py-3 px-3 text-xs font-semibold">
+                                {order.status === 'completed' ? (
+                                  <span className="text-emerald-700">Completed</span>
+                                ) : order.status === 'in_progress' ? (
+                                  <span className="text-amber-700">In Progress</span>
+                                ) : (
+                                  <span className="text-stone-700">Assigned</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-xs text-stone-600 max-w-xs">
+                                {order.notes || '—'}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {canEdit && order.status === 'assigned' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStart(order)}
+                                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6]"
+                                    >
+                                      Start
+                                    </button>
+                                  )}
+                                  {canEdit && order.status !== 'completed' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => openActionModal(order, 'update')}
+                                        className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6]"
+                                      >
+                                        Update
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openActionModal(order, 'complete')}
+                                        className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-emerald-700 text-white rounded-lg hover:bg-emerald-800"
+                                      >
+                                        Complete
+                                      </button>
+                                    </>
+                                  )}
+                                  {permissions.productionDelete && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteProductionOrder(bizId, order.id)}
+                                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                                      aria-label="Delete batch"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
