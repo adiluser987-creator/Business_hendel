@@ -1,5 +1,7 @@
+import { getApps, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -12,6 +14,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getFirestore,
   limit,
   onSnapshot,
   orderBy,
@@ -22,6 +25,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   AppUser,
   BaseRoleType,
@@ -63,6 +67,7 @@ import {
   createPackingOrderSb,
   createProductionOrderSb,
   createTeamInviteSb,
+  createWorkerAccountSb,
   deleteCustomerSb,
   deleteFeriTripSb,
   deleteInviteSb,
@@ -72,6 +77,7 @@ import {
   deleteRawMaterialSb,
   deleteSaleRecordSb,
   ensureUserProfileSb,
+  findMemberBusinessIdsSb,
   findOwnedBusinessesSb,
   findPendingInvitesSb,
   logRawMaterialMovementSb,
@@ -465,6 +471,11 @@ export async function findOwnedBusinesses(uid: string): Promise<Business[]> {
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'businesses');
   }
+}
+
+export async function findMemberBusinessIds(uid: string): Promise<string[]> {
+  if (isSupabaseMode()) return findMemberBusinessIdsSb(uid);
+  return [];
 }
 
 export async function acceptInvite(user: AppUser, invite: BusinessInvite): Promise<void> {
@@ -1582,6 +1593,93 @@ export async function createTeamInvite(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `invites/${inviteId}`);
+  }
+}
+
+export async function createWorkerAccount(
+  bizId: string,
+  bizName: string,
+  ownerUid: string,
+  role: RoleDefinition,
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<{ status: 'active' | 'pending_email_confirm' | 'invite_only'; message: string }> {
+  if (isSupabaseMode()) {
+    return createWorkerAccountSb(bizId, bizName, ownerUid, role, email, password, displayName);
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'Team Worker';
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid worker email address.');
+  }
+  if (!password || password.length < 6) {
+    throw new Error('Worker password must be at least 6 characters.');
+  }
+
+  const secondaryName = 'worker_provision';
+  const secondaryApp =
+    getApps().find((a) => a.name === secondaryName) || initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  const secondaryDb = getFirestore(secondaryApp, firebaseConfig.firestoreDatabaseId);
+  const invId = makeId('inv');
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+    await updateProfile(cred.user, { displayName: cleanName });
+
+    await setDoc(doc(secondaryDb, 'users', cred.user.uid), {
+      uid: cred.user.uid,
+      displayName: cleanName,
+      activeBusinessId: bizId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await setDoc(doc(db, 'businesses', bizId, 'members', cred.user.uid), {
+      uid: cred.user.uid,
+      displayName: cleanName,
+      email: cleanEmail,
+      roleId: role.id,
+      roleName: role.name,
+      baseType: role.baseType,
+      permissions: role.permissions,
+      status: 'active',
+      inviteId: invId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await setDoc(doc(db, 'invites', invId), {
+      email: cleanEmail,
+      displayName: cleanName,
+      businessId: bizId,
+      businessName: bizName,
+      roleId: role.id,
+      roleName: role.name,
+      baseType: role.baseType,
+      permissions: role.permissions,
+      status: 'accepted',
+      invitedBy: ownerUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await signOut(secondaryAuth);
+    return {
+      status: 'active',
+      message: `${cleanName} is ready! Give them ${cleanEmail} and the password you set—they will go straight to their ${role.name} page.`,
+    };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/email-already-in-use') {
+      await createTeamInvite(bizId, bizName, ownerUid, role, cleanEmail, cleanName);
+      return {
+        status: 'invite_only',
+        message: `${cleanEmail} already had an account. Role "${role.name}" is assigned—they will open their work screen directly on next sign-in with their existing password.`,
+      };
+    }
+    throw err;
   }
 }
 

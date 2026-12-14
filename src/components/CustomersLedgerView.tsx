@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { BookOpen, Download, Edit2, Plus, Search, Trash2 } from 'lucide-react';
-import { deleteCustomer, saveCustomer } from '../lib/businessService';
+import { BookOpen, Download, Edit2, IndianRupee, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  collectCustomerPayment,
+  deleteCustomer,
+  saveCustomer,
+  todayIsoDate,
+} from '../lib/businessService';
 import {
   Customer,
   LedgerEntry,
@@ -12,6 +17,7 @@ import { BottomSheetModal } from './BottomSheetModal';
 
 interface CustomersLedgerViewProps {
   bizId: string;
+  uid: string;
   permissions: PermissionMap;
   customers: Customer[];
   products: Product[];
@@ -20,13 +26,14 @@ interface CustomersLedgerViewProps {
 
 export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
   bizId,
+  uid,
   permissions,
   customers,
   products,
   ledgerEntries,
 }) => {
   const [search, setSearch] = useState('');
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
 
@@ -37,6 +44,14 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
   const [notes, setNotes] = useState('');
   const [customPrices, setCustomPrices] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  const [collectOpen, setCollectOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMode, setPayMode] = useState<'cash' | 'upi' | 'bank'>('cash');
+  const [payDate, setPayDate] = useState(todayIsoDate());
+  const [payNote, setPayNote] = useState('');
+
+  const selectedCustomer = customers.find((c) => c.id === selectedCustomerId) || null;
 
   const filtered = customers.filter(
     (c) =>
@@ -103,6 +118,28 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
     ? ledgerEntries.filter((e) => e.customerId === selectedCustomer.id)
     : [];
 
+  const openCollectDue = (cust: Customer) => {
+    setPayAmount(String(cust.pendingDue));
+    setPayMode('cash');
+    setPayDate(todayIsoDate());
+    setPayNote('');
+    setCollectOpen(true);
+  };
+
+  const handleCollectDue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    const amt = Number(payAmount);
+    if (!amt || amt <= 0) return;
+    setSaving(true);
+    try {
+      await collectCustomerPayment(bizId, uid, selectedCustomer, amt, payMode, payDate, payNote);
+      setCollectOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const exportCustomerCsv = (cust: Customer) => {
     const entries = ledgerEntries.filter((e) => e.customerId === cust.id);
     const rows = [
@@ -163,7 +200,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
               filtered.map((c) => (
                 <div
                   key={c.id}
-                  onClick={() => setSelectedCustomer(c)}
+                  onClick={() => setSelectedCustomerId(c.id)}
                   className={`p-4 space-y-2.5 cursor-pointer transition-colors ${
                     selectedCustomer?.id === c.id ? 'bg-amber-50/60' : 'hover:bg-[#FAF9F6]'
                   }`}
@@ -193,7 +230,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                     >
                       <button
                         type="button"
-                        onClick={() => setSelectedCustomer(c)}
+                        onClick={() => setSelectedCustomerId(c.id)}
                         className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100"
                         title="View Ledger"
                       >
@@ -214,7 +251,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                           type="button"
                           onClick={() => {
                             deleteCustomer(bizId, c.id);
-                            if (selectedCustomer?.id === c.id) setSelectedCustomer(null);
+                            if (selectedCustomerId === c.id) setSelectedCustomerId(null);
                           }}
                           className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
                           title="Delete Customer"
@@ -253,7 +290,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                   filtered.map((c) => (
                     <tr
                       key={c.id}
-                      onClick={() => setSelectedCustomer(c)}
+                      onClick={() => setSelectedCustomerId(c.id)}
                       className={`cursor-pointer hover:bg-[#FAF9F6] ${
                         selectedCustomer?.id === c.id ? 'bg-amber-50/60' : ''
                       }`}
@@ -279,7 +316,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setSelectedCustomer(c)}
+                            onClick={() => setSelectedCustomerId(c.id)}
                             className="p-2 text-stone-500 hover:text-stone-900 rounded-md hover:bg-stone-100"
                             title="View Ledger"
                           >
@@ -300,7 +337,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                               type="button"
                               onClick={() => {
                                 deleteCustomer(bizId, c.id);
-                                if (selectedCustomer?.id === c.id) setSelectedCustomer(null);
+                                if (selectedCustomerId === c.id) setSelectedCustomerId(null);
                               }}
                               className="p-2 text-stone-400 hover:text-red-700 rounded-md hover:bg-red-50"
                               title="Delete Customer"
@@ -365,6 +402,17 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                 </div>
               </div>
 
+              {permissions.paymentsWrite && selectedCustomer.pendingDue > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openCollectDue(selectedCustomer)}
+                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 transition-colors"
+                >
+                  <IndianRupee className="w-3.5 h-3.5" />
+                  Collect Due ({formatCurrency(selectedCustomer.pendingDue)})
+                </button>
+              )}
+
               <div>
                 <div className="text-xs font-semibold text-stone-700 mb-1.5">
                   Customer Custom Rates (per kg)
@@ -428,7 +476,7 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
       <div className="lg:hidden">
         <BottomSheetModal
           open={Boolean(selectedCustomer)}
-          onClose={() => setSelectedCustomer(null)}
+          onClose={() => setSelectedCustomerId(null)}
           title={selectedCustomer?.name || 'Customer Khata'}
           subtitle={
             selectedCustomer
@@ -468,6 +516,17 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
                   CSV
                 </button>
               </div>
+
+              {permissions.paymentsWrite && selectedCustomer.pendingDue > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openCollectDue(selectedCustomer)}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 transition-colors"
+                >
+                  <IndianRupee className="w-4 h-4" />
+                  Collect Due ({formatCurrency(selectedCustomer.pendingDue)})
+                </button>
+              )}
 
               <div>
                 <div className="text-xs font-semibold text-stone-700 mb-1.5">
@@ -628,6 +687,109 @@ export const CustomersLedgerView: React.FC<CustomersLedgerViewProps> = ({
             </button>
           </div>
         </form>
+      </BottomSheetModal>
+
+      <BottomSheetModal
+        open={collectOpen && Boolean(selectedCustomer)}
+        onClose={() => setCollectOpen(false)}
+        title={selectedCustomer ? `Collect Due · ${selectedCustomer.name}` : 'Collect Due'}
+        subtitle={
+          selectedCustomer
+            ? `Outstanding Balance: ${formatCurrency(selectedCustomer.pendingDue)}`
+            : undefined
+        }
+      >
+        {selectedCustomer && (
+          <form onSubmit={handleCollectDue} className="space-y-4">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-medium text-stone-700">Amount Received (₹)</label>
+                {selectedCustomer.pendingDue > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPayAmount(String(selectedCustomer.pendingDue))}
+                      className="min-h-[32px] px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-lg hover:bg-stone-100 text-stone-800"
+                    >
+                      Full ({formatCurrency(selectedCustomer.pendingDue)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPayAmount(String(Math.round(selectedCustomer.pendingDue / 2)))
+                      }
+                      className="min-h-[32px] px-2 py-0.5 text-[11px] font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-lg hover:bg-stone-100 text-stone-700"
+                    >
+                      50%
+                    </button>
+                  </div>
+                )}
+              </div>
+              <input
+                type="number"
+                required
+                min="1"
+                step="0.5"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-stone-700">Payment Mode</label>
+                <select
+                  value={payMode}
+                  onChange={(e) => setPayMode(e.target.value as 'cash' | 'upi' | 'bank')}
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="upi">UPI</option>
+                  <option value="bank">Bank Transfer</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-700">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={payDate}
+                  onChange={(e) => setPayDate(e.target.value)}
+                  className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-stone-700">Reference Note</label>
+              <input
+                type="text"
+                value={payNote}
+                onChange={(e) => setPayNote(e.target.value)}
+                placeholder="e.g., Cash received at shop"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCollectOpen(false)}
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800"
+              >
+                {saving ? 'Recording...' : 'Save Payment to Khata'}
+              </button>
+            </div>
+          </form>
+        )}
       </BottomSheetModal>
     </div>
   );

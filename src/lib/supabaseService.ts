@@ -1,4 +1,4 @@
-import { type User as SupabaseUser } from '@supabase/supabase-js';
+import { createClient, type User as SupabaseUser } from '@supabase/supabase-js';
 import {
   AppUser,
   BaseRoleType,
@@ -30,6 +30,7 @@ import {
   UserProfile,
   getPackVariantKey,
 } from '../types/business';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './backendConfig';
 import { getSupabaseClient } from './supabaseClient';
 
 function makeId(prefix: string): string {
@@ -451,6 +452,18 @@ export async function findOwnedBusinessesSb(uid: string): Promise<Business[]> {
     .limit(10);
   throwIfError(error, 'Find owned businesses');
   return (data || []).map(mapBusiness);
+}
+
+export async function findMemberBusinessIdsSb(uid: string): Promise<string[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('business_members')
+    .select('business_id')
+    .eq('uid', uid)
+    .eq('status', 'active')
+    .limit(10);
+  throwIfError(error, 'Find member businesses');
+  return (data || []).map((r: Row) => String(r.business_id)).filter(Boolean);
 }
 
 export async function acceptInviteSb(user: AppUser, invite: BusinessInvite): Promise<void> {
@@ -1762,6 +1775,141 @@ export async function createTeamInviteSb(
   });
   throwIfError(error, 'Create invite');
   emitTablesChanged(['business_invites']);
+}
+
+export async function createWorkerAccountSb(
+  bizId: string,
+  bizName: string,
+  ownerUid: string,
+  role: RoleDefinition,
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<{ status: 'active' | 'pending_email_confirm' | 'invite_only'; message: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'Team Worker';
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid worker email address.');
+  }
+  if (!password || password.length < 6) {
+    throw new Error('Worker password must be at least 6 characters.');
+  }
+
+  const ownerSupabase = getSupabaseClient();
+  const ts = nowIso();
+  const invId = makeId('inv');
+
+  // Ephemeral isolated client so Owner's active session is never overwritten
+  const tempClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'nf_worker_provision_tmp',
+    },
+  });
+
+  const { data, error } = await tempClient.auth.signUp({
+    email: cleanEmail,
+    password,
+    options: {
+      emailRedirectTo: window.location.origin,
+      data: {
+        full_name: cleanName,
+      },
+    },
+  });
+
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes('already registered') || msg.includes('already exists') || msg.includes('user already')) {
+      const { error: invErr } = await ownerSupabase.from('business_invites').insert({
+        id: invId,
+        email: cleanEmail,
+        display_name: cleanName,
+        business_id: bizId,
+        business_name: bizName,
+        role_id: role.id,
+        role_name: role.name,
+        base_type: role.baseType,
+        permissions: role.permissions,
+        status: 'pending',
+        invited_by: ownerUid,
+        created_at: ts,
+        updated_at: ts,
+      });
+      throwIfError(invErr, 'Assign existing account to role');
+      emitTablesChanged(['business_invites']);
+      return {
+        status: 'invite_only',
+        message: `${cleanEmail} already had an account. Role "${role.name}" is assigned—they will open their work screen directly on next sign-in with their existing password.`,
+      };
+    }
+    throw new Error(`Create Worker Login: ${error.message}`);
+  }
+
+  const workerUid = data.user?.id;
+  if (!workerUid) {
+    throw new Error('Worker account could not be provisioned. Please check Supabase Auth settings.');
+  }
+
+  const { error: memErr } = await ownerSupabase.from('business_members').upsert({
+    business_id: bizId,
+    uid: workerUid,
+    display_name: cleanName,
+    email: cleanEmail,
+    role_id: role.id,
+    role_name: role.name,
+    base_type: role.baseType,
+    permissions: role.permissions,
+    status: 'active',
+    invite_id: invId,
+    created_at: ts,
+    updated_at: ts,
+  });
+  throwIfError(memErr, 'Add worker to business');
+
+  const hasSession = Boolean(data.session);
+  const { error: invErr } = await ownerSupabase.from('business_invites').insert({
+    id: invId,
+    email: cleanEmail,
+    display_name: cleanName,
+    business_id: bizId,
+    business_name: bizName,
+    role_id: role.id,
+    role_name: role.name,
+    base_type: role.baseType,
+    permissions: role.permissions,
+    status: hasSession ? 'accepted' : 'pending',
+    invited_by: ownerUid,
+    created_at: ts,
+    updated_at: ts,
+  });
+  throwIfError(invErr, 'Record worker assignment');
+
+  if (hasSession) {
+    await tempClient.from('user_profiles').upsert({
+      uid: workerUid,
+      display_name: cleanName,
+      email: cleanEmail,
+      phone: '',
+      active_business_id: bizId,
+      created_at: ts,
+      updated_at: ts,
+    });
+    await tempClient.auth.signOut();
+    emitTablesChanged(['business_members', 'business_invites']);
+    return {
+      status: 'active',
+      message: `${cleanName} is ready! Give them ${cleanEmail} and the password you set—they will go straight to their ${role.name} page.`,
+    };
+  }
+
+  emitTablesChanged(['business_members', 'business_invites']);
+  return {
+    status: 'pending_email_confirm',
+    message: `${cleanName} created! Note: Supabase "Confirm email" is currently ON—turn it OFF in Supabase -> Authentication -> Providers -> Email so workers can sign in immediately without email verification.`,
+  };
 }
 
 export async function updateMemberRoleSb(

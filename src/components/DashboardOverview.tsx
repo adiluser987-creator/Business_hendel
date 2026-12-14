@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronRight,
   Flame,
   IndianRupee,
   Lightbulb,
@@ -25,6 +26,7 @@ import {
   formatCurrency,
   getPackedTotalKg,
 } from '../types/business';
+import { BottomSheetModal } from './BottomSheetModal';
 import { PackVisual } from './PackVisual';
 
 interface DashboardOverviewProps {
@@ -63,6 +65,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   sales,
   onNavigate,
 }) => {
+  const [detailProductId, setDetailProductId] = useState<string | null>(null);
+  const detailProduct = products.find((p) => p.id === detailProductId) || null;
+
   const totalLooseKg = products.reduce((sum, p) => sum + p.looseStockKg, 0);
   const totalPackedKg = products.reduce((sum, p) => sum + getPackedTotalKg(p.packedCounts), 0);
   const totalStockKg = totalLooseKg + totalPackedKg;
@@ -320,6 +325,72 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </>
           )}
         </div>
+      </div>
+
+      {/* Product Stock Cards (Item Name + Total Weight kg, tap for pack details) */}
+      <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2 border-b border-[#ECE9E1] pb-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-display font-bold text-stone-900">
+              Namkeen Stock by Item
+            </h3>
+            <p className="text-xs text-stone-500 mt-0.5">
+              Tap any item card to see loose kg &amp; exact 0.5kg / 1kg pack details
+            </p>
+          </div>
+          {permissions.inventoryView && (
+            <button
+              type="button"
+              onClick={() => onNavigate('inventory')}
+              className="min-h-[40px] px-2.5 -mr-2 text-xs font-semibold text-amber-700 hover:text-amber-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg hover:bg-amber-50/60"
+            >
+              Inventory
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {products.length === 0 ? (
+          <p className="py-8 text-center text-xs text-stone-500">
+            No products added yet. Add Kali, Sev, Fafdi, or Gathiya in Inventory.
+          </p>
+        ) : (
+          <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {products.map((p) => {
+              const packedKg = getPackedTotalKg(p.packedCounts);
+              const totalKg = p.looseStockKg + packedKg;
+              const packetCount =
+                p.packedCounts.plain05kg +
+                p.packedCounts.plain1kg +
+                p.packedCounts.named05kg +
+                p.packedCounts.named1kg +
+                p.packedCounts.other05kg +
+                p.packedCounts.other1kg;
+
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setDetailProductId(p.id)}
+                  className="text-left p-3.5 sm:p-4 rounded-xl border border-[#E7E4DC] bg-[#FAF9F6] hover:border-amber-500 hover:bg-amber-50/40 active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-display font-bold text-stone-900 truncate">
+                      {p.name}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                  </div>
+                  <div className="mt-2 text-lg sm:text-xl font-display font-bold font-mono tabular-nums text-stone-900">
+                    {totalKg.toFixed(1)} kg
+                  </div>
+                  <div className="mt-1 text-[11px] text-stone-500 font-mono tabular-nums truncate">
+                    {p.looseStockKg.toFixed(1)} kg loose · {packetCount} pkts
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Analytics Row: Product Stock Matrix Chart + Sales Channel Mix */}
@@ -669,6 +740,132 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Modal: Product Pack & Weight Details */}
+      <BottomSheetModal
+        open={Boolean(detailProduct)}
+        onClose={() => setDetailProductId(null)}
+        title={detailProduct ? `${detailProduct.name} · Stock Breakdown` : 'Product Stock'}
+        subtitle={
+          detailProduct
+            ? `Base Rate: ${formatCurrency(detailProduct.defaultPricePerKg)}/kg`
+            : undefined
+        }
+      >
+        {detailProduct && (() => {
+          const c = detailProduct.packedCounts;
+          const packedKg = getPackedTotalKg(c);
+          const totalKg = detailProduct.looseStockKg + packedKg;
+          const totalPkts =
+            c.plain05kg + c.plain1kg + c.named05kg + c.named1kg + c.other05kg + c.other1kg;
+          const estVal = totalKg * detailProduct.defaultPricePerKg;
+
+          const packRows: Array<{
+            label: string;
+            sub: string;
+            pkts: number;
+            kg: number;
+          }> = [
+            { label: 'Plain Pack · 0.5 kg', sub: 'Unbranded 500g pouch', pkts: c.plain05kg, kg: c.plain05kg * 0.5 },
+            { label: 'Plain Pack · 1 kg', sub: 'Unbranded 1kg pouch', pkts: c.plain1kg, kg: c.plain1kg * 1 },
+            { label: 'Named Pack · 0.5 kg', sub: 'House brand 500g pouch', pkts: c.named05kg, kg: c.named05kg * 0.5 },
+            { label: 'Named Pack · 1 kg', sub: 'House brand 1kg pouch', pkts: c.named1kg, kg: c.named1kg * 1 },
+            { label: 'Other Name · 0.5 kg', sub: 'Custom/party 500g pouch', pkts: c.other05kg, kg: c.other05kg * 0.5 },
+            { label: 'Other Name · 1 kg', sub: 'Custom/party 1kg pouch', pkts: c.other1kg, kg: c.other1kg * 1 },
+          ];
+
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-2.5 bg-[#FAF9F6] border border-[#E7E4DC] rounded-xl p-3.5 text-center">
+                <div>
+                  <div className="text-[11px] text-stone-500">Total Weight</div>
+                  <div className="text-base font-display font-bold font-mono tabular-nums text-stone-900">
+                    {totalKg.toFixed(1)} kg
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-stone-500">Loose Bulk</div>
+                  <div className="text-base font-display font-bold font-mono tabular-nums text-amber-700">
+                    {detailProduct.looseStockKg.toFixed(1)} kg
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-stone-500">Packed ({totalPkts})</div>
+                  <div className="text-base font-display font-bold font-mono tabular-nums text-stone-900">
+                    {packedKg.toFixed(1)} kg
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs font-semibold text-stone-700 mb-2">
+                  Pack-by-Pack Breakdown
+                </div>
+                <div className="border border-[#E7E4DC] rounded-xl divide-y divide-[#ECE9E1]">
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-amber-50/40">
+                    <div>
+                      <div className="font-semibold text-stone-900">Loose Bulk (Ready to Pack / Home 1kg+)</div>
+                      <div className="text-[11px] text-stone-500">Unpacked batch stock</div>
+                    </div>
+                    <div className="text-right font-mono tabular-nums font-bold text-amber-800">
+                      {detailProduct.looseStockKg.toFixed(1)} kg
+                    </div>
+                  </div>
+                  {packRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-stone-900">{row.label}</div>
+                        <div className="text-[11px] text-stone-500">{row.sub}</div>
+                      </div>
+                      <div className="text-right font-mono tabular-nums">
+                        <div className="font-bold text-stone-900">{row.kg.toFixed(1)} kg</div>
+                        <div className="text-[11px] text-stone-500">{row.pkts} pkts</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs px-1 text-stone-600">
+                <span>Estimated Stock Value</span>
+                <span className="font-mono tabular-nums font-bold text-stone-900">
+                  {formatCurrency(estVal)}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                {permissions.packingWrite && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailProductId(null);
+                      onNavigate('packing');
+                    }}
+                    className="flex-1 min-h-[44px] px-4 py-2.5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700"
+                  >
+                    Assign Packing
+                  </button>
+                )}
+                {permissions.inventoryView && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailProductId(null);
+                      onNavigate('inventory');
+                    }}
+                    className="flex-1 min-h-[44px] px-4 py-2.5 text-xs font-semibold border border-[#DCD8CE] text-stone-800 rounded-xl hover:bg-[#FAF9F6]"
+                  >
+                    Edit Stock in Inventory
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </BottomSheetModal>
     </div>
   );
 };

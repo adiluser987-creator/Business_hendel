@@ -88,6 +88,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
   const [alsoCreateProdOrder, setAlsoCreateProdOrder] = useState(false);
 
   const [homeProdId, setHomeProdId] = useState(products[0]?.id || '');
+  const [homePackType, setHomePackType] = useState<StockPackType>('loose_kg');
   const [homeKg, setHomeKg] = useState('1');
   const [homeCustomRate, setHomeCustomRate] = useState('');
 
@@ -268,24 +269,25 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
 
   const addHomeLooseLine = () => {
     const prod = products.find((p) => p.id === (homeProdId || products[0]?.id));
-    const kg = Math.max(1, Number(homeKg) || 1);
+    const qty = Math.max(homePackType === 'loose_kg' ? 0.5 : 1, Number(homeKg) || 1);
     if (!prod) return;
     const cust = customers.find((c) => c.id === saleCustomerId);
+    const meta = PACK_TYPE_META[homePackType];
     const rate =
       Number(homeCustomRate) > 0
         ? Number(homeCustomRate)
-        : getCustomerPackPrice(prod, 'loose_kg', cust);
+        : getCustomerPackPrice(prod, homePackType, cust);
 
     setSaleLines((prev) => [
       ...prev,
       {
         productId: prod.id,
         productName: prod.name,
-        packType: 'loose_kg',
-        packSizeKg: 1,
-        quantity: kg,
+        packType: homePackType,
+        packSizeKg: meta.weightKg,
+        quantity: qty,
         unitPrice: rate,
-        lineTotal: Number((kg * rate).toFixed(2)),
+        lineTotal: Number((qty * rate).toFixed(2)),
       },
     ]);
     setHomeCustomRate('');
@@ -353,7 +355,7 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
               }`}
             >
               <Home className="w-3.5 h-3.5" />
-              Home Loose (1kg+) & Orders
+              Customer Billing &amp; Loose
             </button>
           )}
           {permissions.salesView && (
@@ -567,10 +569,10 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
           <div className="lg:col-span-2 bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div>
               <h3 className="text-base font-display font-bold text-stone-900">
-                Home Loose Selling (1 kg+) & Customer-Ordered Items
+                Customer Billing, Packed Pouches &amp; Home Loose (1 kg+)
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
-                Sell loose packs (1 kg or more) after coming home, or create a custom customer order with per-customer pricing.
+                Select a customer to apply their custom rates, add loose kg or packed 0.5kg/1kg pouches, and record cash, UPI, or Khata dues.
               </p>
             </div>
 
@@ -607,13 +609,13 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
 
             <div className="border-t border-[#ECE9E1] pt-4">
               <div className="text-xs font-semibold text-stone-700 mb-2">
-                Add Loose Item (1 kg or more)
+                Add Item to Bill (Loose kg or Packed Pouches)
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <select
                   value={homeProdId || products[0]?.id || ''}
                   onChange={(e) => setHomeProdId(e.target.value)}
-                  className="sm:col-span-2 min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                  className="sm:col-span-4 min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -621,22 +623,33 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                     </option>
                   ))}
                 </select>
+                <select
+                  value={homePackType}
+                  onChange={(e) => setHomePackType(e.target.value as StockPackType)}
+                  className="sm:col-span-3 min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                >
+                  {(Object.keys(PACK_TYPE_META) as StockPackType[]).map((k) => (
+                    <option key={k} value={k}>
+                      {PACK_TYPE_META[k].shortLabel}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="number"
-                  min="1"
-                  step="0.5"
+                  min={homePackType === 'loose_kg' ? '0.5' : '1'}
+                  step={homePackType === 'loose_kg' ? '0.5' : '1'}
                   value={homeKg}
                   onChange={(e) => setHomeKg(e.target.value)}
-                  placeholder="Weight (kg)"
-                  className="min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
+                  placeholder={homePackType === 'loose_kg' ? 'Kg' : 'Packets'}
+                  className="sm:col-span-2 min-h-[44px] px-3 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
                 />
-                <div className="flex gap-2">
+                <div className="sm:col-span-3 flex gap-2">
                   <input
                     type="number"
                     min="0"
                     value={homeCustomRate}
                     onChange={(e) => setHomeCustomRate(e.target.value)}
-                    placeholder="Rate/kg"
+                    placeholder={homePackType === 'loose_kg' ? '₹/kg' : '₹/pkt'}
                     className="w-full min-h-[44px] px-2.5 py-2 text-sm font-mono border border-[#DCD8CE] rounded-xl"
                   />
                   <button
@@ -668,7 +681,9 @@ export const SalesAndFeriView: React.FC<SalesAndFeriViewProps> = ({
                         <td className="py-2.5 px-3 font-semibold text-stone-900">
                           {line.productName} ({PACK_TYPE_META[line.packType].shortLabel})
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums">{line.quantity} kg</td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                          {line.quantity} {line.packType === 'loose_kg' ? 'kg' : 'pkt'}
+                        </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                           {formatCurrency(line.unitPrice)}
                         </td>

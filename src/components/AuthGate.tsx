@@ -11,23 +11,19 @@ import {
   PackageCheck,
   ShieldCheck,
   Truck,
-  UserCheck,
 } from 'lucide-react';
 import {
-  acceptInvite,
   createBusinessWorkspace,
   signInWithEmailAccount,
   signInWithGoogleAccount,
   signOutAccount,
-  signUpWithEmailAccount,
   switchActiveBusiness,
 } from '../lib/businessService';
-import { AppUser, Business, BusinessInvite } from '../types/business';
+import { AppUser, Business } from '../types/business';
 
 interface AuthGateProps {
   user: AppUser | null;
   authReady: boolean;
-  pendingInvites: BusinessInvite[];
   ownedBusinesses: Business[];
   setupError?: string;
   onWorkspaceReady: (businessId: string) => void;
@@ -36,13 +32,10 @@ interface AuthGateProps {
 export const AuthGate: React.FC<AuthGateProps> = ({
   user,
   authReady,
-  pendingInvites,
   ownedBusinesses,
   setupError,
   onWorkspaceReady,
 }) => {
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -51,29 +44,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [seedSample, setSeedSample] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [infoMsg, setInfoMsg] = useState('');
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setInfoMsg('');
     setBusy(true);
     try {
-      if (authMode === 'signin') {
-        await signInWithEmailAccount(email, password);
-        setPassword('');
-      } else {
-        const res = await signUpWithEmailAccount(email, password, fullName);
-        setPassword('');
-        if (res.needsEmailConfirmation) {
-          setInfoMsg(
-            'Account created! Check your email inbox and click the confirmation link, then sign in here (or disable "Confirm email" in Supabase -> Authentication -> Providers -> Email for instant login).',
-          );
-          setAuthMode('signin');
-        }
-      }
+      await signInWithEmailAccount(email, password);
+      setPassword('');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to authenticate with email.');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in. Check your email and password.');
     } finally {
       setBusy(false);
     }
@@ -81,7 +61,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
   const handleGoogleLogin = async () => {
     setErrorMsg('');
-    setInfoMsg('');
     setBusy(true);
     try {
       await signInWithGoogleAccount();
@@ -102,20 +81,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       onWorkspaceReady(bizId);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not create workspace.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAcceptInvite = async (invite: BusinessInvite) => {
-    if (!user) return;
-    setErrorMsg('');
-    setBusy(true);
-    try {
-      await acceptInvite(user, invite);
-      onWorkspaceReady(invite.businessId);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not accept invite.');
     } finally {
       setBusy(false);
     }
@@ -162,7 +127,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 From Kadhai to Feri Delivery, Every Kilogram Accounted For.
               </h1>
               <p className="mt-3 sm:mt-4 text-xs sm:text-sm text-stone-300 leading-relaxed max-w-lg">
-                Purpose-built operations console for Kali, Sev, Fafdi & Gathiya manufacturing,
+                Purpose-built operations console for Kali, Sev, Fafdi &amp; Gathiya manufacturing,
                 0.5kg and 1kg multi-brand packing, Feri route loading, loose home sales, and
                 customer khata management.
               </p>
@@ -170,11 +135,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <div className="mt-6 space-y-2.5 text-xs text-stone-300">
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Owner, Production, Packing & Custom Role permissions</span>
+                  <span>Owner-managed accounts with direct role routing</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Live stock & customer payment ledger synced across devices</span>
+                  <span>Live stock &amp; customer payment ledger synced across devices</span>
                 </div>
               </div>
             </div>
@@ -184,68 +149,34 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <Flame className="w-4 h-4 text-amber-400" />
                 <div className="mt-2 text-xs font-semibold text-white">Production Control</div>
                 <div className="mt-0.5 text-[11px] text-stone-400">
-                  Owner sets batches; workers log raw material & complete.
+                  Owner sets batches; workers log raw material &amp; complete.
                 </div>
               </div>
               <div>
                 <PackageCheck className="w-4 h-4 text-amber-400" />
-                <div className="mt-2 text-xs font-semibold text-white">0.5kg & 1kg Packing</div>
+                <div className="mt-2 text-xs font-semibold text-white">0.5kg &amp; 1kg Packing</div>
                 <div className="mt-0.5 text-[11px] text-stone-400">
-                  Plain, Named & Other-Name packs tracked accurately.
+                  Plain, Named &amp; Other-Name packs tracked accurately.
                 </div>
               </div>
               <div>
                 <Truck className="w-4 h-4 text-amber-400" />
-                <div className="mt-2 text-xs font-semibold text-white">Feri & Home Loose</div>
+                <div className="mt-2 text-xs font-semibold text-white">Feri &amp; Home Loose</div>
                 <div className="mt-0.5 text-[11px] text-stone-400">
-                  First-load tracking, route sales & per-customer rates.
+                  First-load tracking, route sales &amp; per-customer rates.
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Auth Action Panel */}
+          {/* Right Sign-In Panel */}
           <div className="lg:col-span-6 xl:col-span-5 p-6 sm:p-9 flex flex-col justify-center bg-white">
             <h2 className="text-xl font-display font-bold text-stone-900">
               Sign in to Operations
             </h2>
             <p className="mt-1.5 text-xs sm:text-sm text-stone-600 leading-relaxed">
-              Sign in with your Email &amp; Password to open your Owner workspace or join your team.
+              Sign in with the email and password provided by your business owner to open your work screen directly.
             </p>
-
-            {/* Sign In / Create Account Tabs */}
-            <div className="mt-5 grid grid-cols-2 p-1 bg-[#F6F5F1] border border-[#E5E1D8] rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signin');
-                  setErrorMsg('');
-                  setInfoMsg('');
-                }}
-                className={`min-h-[40px] text-xs font-semibold rounded-lg transition-colors ${
-                  authMode === 'signin'
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signup');
-                  setErrorMsg('');
-                  setInfoMsg('');
-                }}
-                className={`min-h-[40px] text-xs font-semibold rounded-lg transition-colors ${
-                  authMode === 'signup'
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
 
             {errorMsg && (
               <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
@@ -253,29 +184,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               </div>
             )}
 
-            {infoMsg && (
-              <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
-                {infoMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleEmailSubmit} className="mt-4 space-y-3.5">
-              {authMode === 'signup' && (
-                <div>
-                  <label className="block text-xs font-medium text-stone-700">Your Name</label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={80}
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g., Ramesh Bhai"
-                    className="mt-1 w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DCD8CE] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
-                  />
-                </div>
-              )}
-
+            <form onSubmit={handleEmailSubmit} className="mt-5 space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-stone-700">Email Address</label>
                 <input
@@ -296,10 +205,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     required
                     minLength={6}
-                    autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Enter your password"
                     className="w-full min-h-[44px] pl-3.5 pr-11 py-2 text-sm border border-[#DCD8CE] rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600"
                   />
                   <button
@@ -319,13 +228,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 className="w-full min-h-[48px] py-3 px-4 bg-[#D97706] text-white text-sm font-semibold rounded-xl hover:bg-amber-700 transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
               >
                 <Mail className="w-4 h-4" />
-                <span>
-                  {busy
-                    ? 'Please wait...'
-                    : authMode === 'signin'
-                      ? 'Sign In with Email'
-                      : 'Create Account'}
-                </span>
+                <span>{busy ? 'Signing in...' : 'Sign In'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
@@ -356,7 +259,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       <div className="max-w-xl w-full bg-white border border-[#E7E4DC] rounded-2xl p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE9E1] pb-4">
           <div className="min-w-0">
-            <h1 className="text-xl font-display font-bold text-stone-900">Workspace Setup</h1>
+            <h1 className="text-xl font-display font-bold text-stone-900">Owner Workspace Setup</h1>
             <p className="text-xs text-stone-500 mt-0.5 truncate">
               Signed in as {user.email}
             </p>
@@ -374,38 +277,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         {(errorMsg || setupError) && (
           <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
             {errorMsg || setupError}
-          </div>
-        )}
-
-        {pendingInvites.length > 0 && (
-          <div className="mt-6">
-            <h2 className="text-sm font-semibold text-stone-900 flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-emerald-700" />
-              Team Invitations for Your Account
-            </h2>
-            <div className="mt-3 space-y-2.5">
-              {pendingInvites.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 border border-[#E7E4DC] rounded-xl bg-[#FAF9F6]"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-stone-900 truncate">{inv.businessName}</div>
-                    <div className="text-xs text-stone-500">
-                      Assigned Role: {inv.roleName}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleAcceptInvite(inv)}
-                    className="w-full sm:w-auto min-h-[44px] px-4 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Join Team
-                  </button>
-                </div>
-              ))}
-            </div>
           </div>
         )}
 

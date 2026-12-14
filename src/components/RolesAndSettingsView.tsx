@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Download, Edit2, Plus, Shield, Trash2, UserPlus } from 'lucide-react';
+import { Download, Edit2, Eye, EyeOff, Plus, Shield, Trash2, UserPlus } from 'lucide-react';
 import {
-  createTeamInvite,
+  createWorkerAccount,
   deleteInvite,
   saveRoleDefinition,
   updateMemberRole,
@@ -106,9 +106,14 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
   const [roleBaseType, setRoleBaseType] = useState<BaseRoleType>('custom');
   const [rolePerms, setRolePerms] = useState<PermissionMap>(EMPTY_CUSTOM_PERMISSIONS);
 
+  const defaultWorkerRoleId =
+    roles.find((r) => r.baseType !== 'owner')?.id || roles[0]?.id || '';
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
-  const [inviteRoleId, setInviteRoleId] = useState(roles[1]?.id || roles[0]?.id || '');
+  const [workerPassword, setWorkerPassword] = useState('');
+  const [showWorkerPassword, setShowWorkerPassword] = useState(false);
+  const [inviteRoleId, setInviteRoleId] = useState(defaultWorkerRoleId);
+  const [workerMsg, setWorkerMsg] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const openCreateRole = () => {
@@ -147,15 +152,35 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
     }
   };
 
-  const handleInviteSubmit = async (e: React.FormEvent) => {
+  const handleCreateWorkerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const role = roles.find((r) => r.id === (inviteRoleId || roles[0]?.id));
-    if (!role || !inviteEmail.trim() || !inviteName.trim()) return;
+    const role = roles.find((r) => r.id === (inviteRoleId || defaultWorkerRoleId));
+    if (!role || !inviteEmail.trim() || !inviteName.trim() || workerPassword.length < 6) return;
+    setWorkerMsg(null);
     setBusy(true);
     try {
-      await createTeamInvite(business.id, business.name, uid, role, inviteEmail, inviteName);
+      const res = await createWorkerAccount(
+        business.id,
+        business.name,
+        uid,
+        role,
+        inviteEmail,
+        workerPassword,
+        inviteName,
+      );
+      setWorkerPassword('');
       setInviteEmail('');
       setInviteName('');
+      setWorkerMsg({
+        type: res.status === 'pending_email_confirm' ? 'warn' : 'ok',
+        text: res.message,
+      });
+    } catch (err) {
+      setWorkerPassword('');
+      setWorkerMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to create worker login.',
+      });
     } finally {
       setBusy(false);
     }
@@ -175,10 +200,10 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
     <div className="space-y-4 sm:space-y-6">
       <div className="bg-[#181614] text-white rounded-2xl p-4 sm:p-6">
         <div className="text-xs font-medium text-amber-400">
-          How Roles Are Assigned to All Staff
+          Owner-Controlled Staff Logins
         </div>
         <h3 className="mt-1 text-lg font-display font-bold text-white">
-          3-Step Team Role Setup
+          3-Step Worker Account Setup
         </h3>
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="md:border-r md:border-stone-800 md:pr-4">
@@ -188,15 +213,15 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
             </p>
           </div>
           <div className="md:border-r md:border-stone-800 md:pr-4">
-            <div className="font-semibold text-white">2. Invite by Email Address</div>
+            <div className="font-semibold text-white">2. Set Worker Email &amp; Password</div>
             <p className="mt-1 text-stone-300 leading-relaxed">
-              Enter each worker&apos;s email address in Invite Worker below and choose their role. You can invite as many staff members as you need.
+              Create each worker&apos;s Email &amp; Password directly below. Self-signup is disabled so only Owner-approved workers can access your business.
             </p>
           </div>
           <div>
-            <div className="font-semibold text-white">3. Automatic Login &amp; Preview</div>
+            <div className="font-semibold text-white">3. Direct Work Page Login</div>
             <p className="mt-1 text-stone-300 leading-relaxed">
-              When a worker signs in using that email (Email/Password or Google), they automatically see only their assigned screen. You can also test any worker&apos;s exact view using Preview Role in the top bar.
+              When a worker signs in with that email and password, they go straight to their assigned work screen without any Join Business or Create Business prompts.
             </p>
           </div>
         </div>
@@ -259,18 +284,33 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
         <div className="bg-white border border-[#E7E4DC] rounded-2xl p-4 sm:p-6">
           <h3 className="text-sm font-display font-bold text-stone-900 flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-stone-600" />
-            Invite Worker / Staff Member
+            Create Worker Login (Email &amp; Password)
           </h3>
           <p className="text-xs text-stone-500 mt-0.5">
-            Enter their email address and pick a role. When they sign in (with Email/Password or Google), they automatically join with those exact permissions.
+            Set a worker&apos;s email, password, and role. They sign in directly with these credentials and open only their assigned work page.
           </p>
 
-          <form onSubmit={handleInviteSubmit} className="mt-4 space-y-3">
+          {workerMsg && (
+            <div
+              className={`mt-3 p-3 rounded-xl text-xs leading-relaxed border ${
+                workerMsg.type === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : workerMsg.type === 'warn'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              {workerMsg.text}
+            </div>
+          )}
+
+          <form onSubmit={handleCreateWorkerSubmit} className="mt-4 space-y-3">
             <div>
-              <label className="block text-xs font-medium text-stone-700">Staff Name</label>
+              <label className="block text-xs font-medium text-stone-700">Worker Name</label>
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="e.g., Suresh (Production)"
@@ -278,7 +318,7 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-stone-700">Worker Email</label>
+              <label className="block text-xs font-medium text-stone-700">Worker Login Email</label>
               <input
                 type="email"
                 required
@@ -289,9 +329,34 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
               />
             </div>
             <div>
+              <label className="block text-xs font-medium text-stone-700">
+                Set Password (min 6 characters)
+              </label>
+              <div className="relative mt-1">
+                <input
+                  type={showWorkerPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={workerPassword}
+                  onChange={(e) => setWorkerPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full min-h-[44px] pl-3 pr-11 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowWorkerPassword((prev) => !prev)}
+                  aria-label={showWorkerPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-500 hover:text-stone-800 rounded-lg"
+                >
+                  {showWorkerPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
               <label className="block text-xs font-medium text-stone-700">Assign Role</label>
               <select
-                value={inviteRoleId}
+                value={inviteRoleId || defaultWorkerRoleId}
                 onChange={(e) => setInviteRoleId(e.target.value)}
                 className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
               >
@@ -305,16 +370,16 @@ export const RolesAndSettingsView: React.FC<RolesAndSettingsViewProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[44px] py-2.5 px-4 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700"
+              className="w-full min-h-[44px] py-2.5 px-4 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700 disabled:opacity-60"
             >
-              {busy ? 'Sending Invite...' : 'Create Staff Invite'}
+              {busy ? 'Creating Worker Account...' : 'Create Worker Login & Assign Role'}
             </button>
           </form>
 
           {invites.length > 0 && (
             <div className="mt-5 border-t border-[#ECE9E1] pt-4">
               <div className="text-xs font-semibold text-stone-700 mb-2">
-                Invitations ({invites.length})
+                Staff Assignments ({invites.length})
               </div>
               <div className="divide-y divide-[#ECE9E1]">
                 {invites.map((inv) => (

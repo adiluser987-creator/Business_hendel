@@ -25,7 +25,9 @@ import { RawMaterialsView } from './components/RawMaterialsView';
 import { RolesAndSettingsView } from './components/RolesAndSettingsView';
 import { SalesAndFeriView } from './components/SalesAndFeriView';
 import {
+  acceptInvite,
   ensureUserProfile,
+  findMemberBusinessIds,
   findOwnedBusinesses,
   findPendingInvites,
   signOutAccount,
@@ -59,7 +61,6 @@ function AppShell() {
   const [user, setUser] = useState<AppUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [activeBusinessId, setActiveBusinessId] = useState('');
-  const [pendingInvites, setPendingInvites] = useState<BusinessInvite[]>([]);
   const [ownedBusinesses, setOwnedBusinesses] = useState<Business[]>([]);
   const [setupLoading, setSetupLoading] = useState(false);
   const [setupError, setSetupError] = useState('');
@@ -96,18 +97,29 @@ function AppShell() {
       setSetupLoading(true);
       setSetupError('');
       try {
-        const [profile, invites, owned] = await Promise.all([
+        const [profile, invites, owned, memberBizIds] = await Promise.all([
           ensureUserProfile(u),
           findPendingInvites(u.email || ''),
           findOwnedBusinesses(u.uid),
+          findMemberBusinessIds(u.uid),
         ]);
-        setPendingInvites(invites);
         setOwnedBusinesses(owned);
-        if (profile.activeBusinessId) {
-          setActiveBusinessId(profile.activeBusinessId);
-        } else if (owned.length > 0 && invites.length === 0) {
-          await switchActiveBusiness(u.uid, owned[0].id);
-          setActiveBusinessId(owned[0].id);
+
+        let resolvedBizId = profile.activeBusinessId;
+        if (invites.length > 0) {
+          // Auto-join assigned team so workers never see Join Business
+          await acceptInvite(u, invites[0]);
+          resolvedBizId = invites[0].businessId;
+        } else if (!resolvedBizId && memberBizIds.length > 0) {
+          resolvedBizId = memberBizIds[0];
+          await switchActiveBusiness(u.uid, resolvedBizId);
+        } else if (!resolvedBizId && owned.length > 0) {
+          resolvedBizId = owned[0].id;
+          await switchActiveBusiness(u.uid, resolvedBizId);
+        }
+
+        if (resolvedBizId) {
+          setActiveBusinessId(resolvedBizId);
         }
       } catch (err) {
         setSetupError(
@@ -310,16 +322,40 @@ function AppShell() {
     };
   }, [mobileNavOpen]);
 
-  if (!authReady || setupLoading || !user || !activeBusinessId || !business || !myMember) {
+  if (!authReady || setupLoading || !user || !activeBusinessId) {
     return (
       <AuthGate
         user={user}
         authReady={authReady && !setupLoading}
-        pendingInvites={pendingInvites}
         ownedBusinesses={ownedBusinesses}
         setupError={setupError}
         onWorkspaceReady={(bizId) => setActiveBusinessId(bizId)}
       />
+    );
+  }
+
+  if (!business || !myMember) {
+    return (
+      <div className="min-h-screen bg-[#F6F5F1] flex items-center justify-center p-6">
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl px-6 py-5 max-w-sm w-full text-center space-y-3">
+          <div className="text-sm font-semibold text-stone-900">Opening your work screen...</div>
+          <p className="text-xs text-stone-500">
+            Loading your assigned role and live namkeen workspace.
+          </p>
+          {setupError && (
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              {setupError}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => signOutAccount()}
+            className="min-h-[40px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -616,6 +652,7 @@ function AppShell() {
           {section === 'customers_ledger' && (
             <CustomersLedgerView
               bizId={business.id}
+              uid={user.uid}
               permissions={effectivePerms}
               customers={customers}
               products={products}
