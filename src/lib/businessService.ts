@@ -81,11 +81,14 @@ import {
   findOwnedBusinessesSb,
   findPendingInvitesSb,
   logRawMaterialMovementSb,
+  removeBusinessMemberSb,
   recordSaleSb,
   saveCustomerSb,
   saveProductSb,
   saveRawMaterialSb,
   saveRoleDefinitionSb,
+  sendEmailOtpSupabase,
+  sendPasswordResetSupabase,
   settleFeriTripSb,
   signInWithEmailSupabase,
   signInWithGoogleSupabase,
@@ -98,8 +101,11 @@ import {
   switchActiveBusinessSb,
   updateMemberRoleSb,
   updatePackingOrderStatusSb,
+  updatePasswordSupabase,
   updateProductionOrderStatusSb,
+  verifyEmailOtpSupabase,
 } from './supabaseService';
+import { sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 
 function makeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -111,9 +117,12 @@ export function todayIsoDate(): string {
 }
 
 // ---------------- Auth Unified Switch ----------------
-export function subscribeToAuth(callback: (user: AppUser | null) => void): () => void {
+export function subscribeToAuth(
+  callback: (user: AppUser | null) => void,
+  onPasswordRecovery?: () => void,
+): () => void {
   if (isSupabaseMode()) {
-    return subscribeSupabaseAuth(callback);
+    return subscribeSupabaseAuth(callback, onPasswordRecovery);
   }
   testConnection();
   return onAuthStateChanged(auth, (u) => {
@@ -141,6 +150,35 @@ export async function signInWithEmailAccount(email: string, password: string): P
     return signInWithEmailSupabase(email, password);
   }
   await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+}
+
+export async function sendEmailOtpCode(email: string): Promise<void> {
+  if (isSupabaseMode()) {
+    return sendEmailOtpSupabase(email);
+  }
+  throw new Error('Email OTP sign-in is only available when using Supabase.');
+}
+
+export async function verifyEmailOtpCode(email: string, code: string): Promise<void> {
+  if (isSupabaseMode()) {
+    return verifyEmailOtpSupabase(email, code);
+  }
+  throw new Error('Email OTP verification is only available when using Supabase.');
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  if (isSupabaseMode()) {
+    return sendPasswordResetSupabase(email);
+  }
+  await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+}
+
+export async function updateAccountPassword(newPassword: string): Promise<void> {
+  if (isSupabaseMode()) {
+    return updatePasswordSupabase(newPassword);
+  }
+  if (!auth.currentUser) throw new Error('Not signed in.');
+  await updatePassword(auth.currentUser, newPassword);
 }
 
 export async function signUpWithEmailAccount(
@@ -231,7 +269,12 @@ export function subscribeToWorkspaceOwnerData(
 
   const unsubMembers = onSnapshot(
     query(collection(db, 'businesses', bizId, 'members'), limit(50)),
-    (snap) => callbacks.onMembers(snap.docs.map((d) => d.data() as BusinessMember)),
+    (snap) =>
+      callbacks.onMembers(
+        snap.docs
+          .map((d) => d.data() as BusinessMember)
+          .filter((m) => m.status === 'active'),
+      ),
     (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizId}/members`),
   );
 
@@ -1701,6 +1744,35 @@ export async function updateMemberRole(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `businesses/${bizId}/members/${member.uid}`);
+  }
+}
+
+export async function removeBusinessMember(
+  bizId: string,
+  ownerId: string,
+  member: BusinessMember,
+): Promise<void> {
+  if (isSupabaseMode()) return removeBusinessMemberSb(bizId, ownerId, member);
+  if (member.uid === ownerId) {
+    throw new Error('The business owner cannot be removed.');
+  }
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'businesses', bizId, 'members', member.uid));
+    if (member.email) {
+      const invRes = await getDocs(
+        query(
+          collection(db, 'invites'),
+          where('businessId', '==', bizId),
+          where('email', '==', member.email.toLowerCase()),
+          limit(10),
+        ),
+      );
+      invRes.docs.forEach((d) => batch.delete(d.ref));
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${bizId}/members/${member.uid}`);
   }
 }
 

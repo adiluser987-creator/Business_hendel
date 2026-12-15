@@ -37,6 +37,7 @@ import {
   subscribeToWorkspaceOwnerData,
   switchActiveBusiness,
 } from './lib/businessService';
+import { isSupabaseMode } from './lib/backendConfig';
 import {
   AppSection,
   AppUser,
@@ -83,63 +84,92 @@ function AppShell() {
   const [section, setSection] = useState<AppSection>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [previewRoleId, setPreviewRoleId] = useState<string>('');
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
+  const [metaResolved, setMetaResolved] = useState({ biz: false, member: false });
 
   useEffect(() => {
-    const unsub = subscribeToAuth(async (u) => {
-      setUser(u);
-      if (!u) {
-        setActiveBusinessId('');
-        setBusiness(null);
-        setMyMember(null);
-        setAuthReady(true);
-        return;
-      }
-      setSetupLoading(true);
-      setSetupError('');
-      try {
-        const [profile, invites, owned, memberBizIds] = await Promise.all([
-          ensureUserProfile(u),
-          findPendingInvites(u.email || ''),
-          findOwnedBusinesses(u.uid),
-          findMemberBusinessIds(u.uid),
-        ]);
-        setOwnedBusinesses(owned);
-
-        let resolvedBizId = profile.activeBusinessId;
-        if (invites.length > 0) {
-          // Auto-join assigned team so workers never see Join Business
-          await acceptInvite(u, invites[0]);
-          resolvedBizId = invites[0].businessId;
-        } else if (!resolvedBizId && memberBizIds.length > 0) {
-          resolvedBizId = memberBizIds[0];
-          await switchActiveBusiness(u.uid, resolvedBizId);
-        } else if (!resolvedBizId && owned.length > 0) {
-          resolvedBizId = owned[0].id;
-          await switchActiveBusiness(u.uid, resolvedBizId);
+    const unsub = subscribeToAuth(
+      async (u) => {
+        setUser(u);
+        if (!u) {
+          setActiveBusinessId('');
+          setBusiness(null);
+          setMyMember(null);
+          setMetaResolved({ biz: false, member: false });
+          setPasswordRecoveryMode(false);
+          setAuthReady(true);
+          return;
         }
+        setSetupLoading(true);
+        setSetupError('');
+        try {
+          const [profile, invites, owned, memberBizIds] = await Promise.all([
+            ensureUserProfile(u),
+            findPendingInvites(u.email || ''),
+            findOwnedBusinesses(u.uid),
+            findMemberBusinessIds(u.uid),
+          ]);
+          setOwnedBusinesses(owned);
 
-        if (resolvedBizId) {
-          setActiveBusinessId(resolvedBizId);
+          const validBizIds = new Set<string>([
+            ...owned.map((b) => b.id),
+            ...memberBizIds,
+          ]);
+
+          let resolvedBizId = profile.activeBusinessId;
+          if (invites.length > 0) {
+            await acceptInvite(u, invites[0]);
+            resolvedBizId = invites[0].businessId;
+          } else if (resolvedBizId && isSupabaseMode() && !validBizIds.has(resolvedBizId)) {
+            const fallbackBizId = memberBizIds[0] || owned[0]?.id || '';
+            resolvedBizId = fallbackBizId;
+            await switchActiveBusiness(u.uid, fallbackBizId);
+          } else if (resolvedBizId && validBizIds.size > 0 && !validBizIds.has(resolvedBizId)) {
+            const fallbackBizId = memberBizIds[0] || owned[0]?.id || '';
+            resolvedBizId = fallbackBizId;
+            await switchActiveBusiness(u.uid, fallbackBizId);
+          } else if (!resolvedBizId && memberBizIds.length > 0) {
+            resolvedBizId = memberBizIds[0];
+            await switchActiveBusiness(u.uid, resolvedBizId);
+          } else if (!resolvedBizId && owned.length > 0) {
+            resolvedBizId = owned[0].id;
+            await switchActiveBusiness(u.uid, resolvedBizId);
+          }
+
+          setActiveBusinessId(resolvedBizId || '');
+        } catch (err) {
+          setSetupError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load workspace data. Make sure supabase/schema.sql has been run in your Supabase SQL Editor.',
+          );
+        } finally {
+          setSetupLoading(false);
+          setAuthReady(true);
         }
-      } catch (err) {
-        setSetupError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load workspace data. Make sure supabase/schema.sql has been run in your Supabase SQL Editor.',
-        );
-      } finally {
-        setSetupLoading(false);
-        setAuthReady(true);
-      }
-    });
+      },
+      () => {
+        setPasswordRecoveryMode(true);
+      },
+    );
     return unsub;
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user || !activeBusinessId) return;
+    if (!authReady || !user || !activeBusinessId) {
+      setMetaResolved({ biz: false, member: false });
+      return;
+    }
+    setMetaResolved({ biz: false, member: false });
     return subscribeToWorkspaceMeta(activeBusinessId, user.uid, {
-      onBusiness: setBusiness,
-      onMember: setMyMember,
+      onBusiness: (b) => {
+        setBusiness(b);
+        setMetaResolved((prev) => ({ ...prev, biz: true }));
+      },
+      onMember: (m) => {
+        setMyMember(m);
+        setMetaResolved((prev) => ({ ...prev, member: true }));
+      },
       onRoles: setRoles,
     });
   }, [authReady, user, activeBusinessId]);
@@ -322,38 +352,63 @@ function AppShell() {
     };
   }, [mobileNavOpen]);
 
-  if (!authReady || setupLoading || !user || !activeBusinessId) {
+  if (!authReady || setupLoading || !user || !activeBusinessId || passwordRecoveryMode) {
     return (
       <AuthGate
         user={user}
         authReady={authReady && !setupLoading}
         ownedBusinesses={ownedBusinesses}
         setupError={setupError}
+        passwordRecoveryMode={passwordRecoveryMode}
+        onPasswordUpdated={() => setPasswordRecoveryMode(false)}
         onWorkspaceReady={(bizId) => setActiveBusinessId(bizId)}
       />
     );
   }
 
-  if (!business || !myMember) {
+  const membershipRevoked =
+    metaResolved.biz &&
+    metaResolved.member &&
+    (!business || !myMember || myMember.status !== 'active');
+
+  if (!business || !myMember || myMember.status !== 'active') {
     return (
       <div className="min-h-screen bg-[#F6F5F1] flex items-center justify-center p-6">
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl px-6 py-5 max-w-sm w-full text-center space-y-3">
-          <div className="text-sm font-semibold text-stone-900">Opening your work screen...</div>
-          <p className="text-xs text-stone-500">
-            Loading your assigned role and live namkeen workspace.
+        <div className="bg-white border border-[#E7E4DC] rounded-2xl px-6 py-6 max-w-sm w-full text-center space-y-3 shadow-xs">
+          <div className="text-base font-display font-bold text-stone-900">
+            {membershipRevoked ? 'Workspace Access Removed' : 'Opening your work screen...'}
+          </div>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            {membershipRevoked
+              ? 'This account is no longer an active member of this business. Please ask your business owner or sign in with an active account.'
+              : 'Loading your assigned role and live namkeen workspace.'}
           </p>
           {setupError && (
             <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
               {setupError}
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => signOutAccount()}
-            className="min-h-[40px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
-          >
-            Sign Out
-          </button>
+          <div className="pt-1 flex flex-col gap-2">
+            {membershipRevoked && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await switchActiveBusiness(user.uid, '');
+                  setActiveBusinessId('');
+                }}
+                className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
+              >
+                Continue to Account Setup
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => signOutAccount()}
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-700 border border-[#E7E4DC] rounded-xl hover:bg-[#FAF9F6]"
+            >
+              Sign Out
+            </button>
+          </div>
         </div>
       </div>
     );

@@ -319,7 +319,30 @@ function mapLedgerEntry(r: Row): LedgerEntry {
 }
 
 // ---------------- Auth ----------------
-export function subscribeSupabaseAuth(callback: (user: AppUser | null) => void): () => void {
+function formatSupabaseAuthError(err: { message?: string } | null, fallback: string): string {
+  const raw = (err?.message || '').trim();
+  const lower = raw.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Incorrect email / Staff ID or password / PIN. Double-check your details, or use Email Code (OTP) / Forgot Password.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email is not verified yet. Tap "Email Code (OTP)" to sign in with a 6-digit code, or click the verification link sent to your email.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Too many login emails sent in a short time. Please wait a minute or sign in with your password / Staff PIN.';
+  }
+  if (lower.includes('token has expired') || lower.includes('otp_expired') || lower.includes('invalid')) {
+    if (lower.includes('otp') || lower.includes('token')) {
+      return 'That 6-digit code is incorrect or expired. Please request a fresh code.';
+    }
+  }
+  return raw ? `${fallback}: ${raw}` : fallback;
+}
+
+export function subscribeSupabaseAuth(
+  callback: (user: AppUser | null) => void,
+  onPasswordRecovery?: () => void,
+): () => void {
   const supabase = getSupabaseClient();
   let active = true;
 
@@ -334,8 +357,12 @@ export function subscribeSupabaseAuth(callback: (user: AppUser | null) => void):
 
   const {
     data: { subscription },
-  } = supabase.auth.onAuthStateChange((_event, session) => {
-    if (active) callback(toAppUser(session?.user ?? null));
+  } = supabase.auth.onAuthStateChange((event, session) => {
+    if (!active) return;
+    if (event === 'PASSWORD_RECOVERY' && onPasswordRecovery) {
+      onPasswordRecovery();
+    }
+    callback(toAppUser(session?.user ?? null));
   });
 
   return () => {
@@ -358,14 +385,82 @@ export async function signInWithGoogleSupabase(): Promise<void> {
 export async function signInWithEmailSupabase(email: string, password: string): Promise<void> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail || !password) {
-    throw new Error('Please enter your email address and password.');
+    throw new Error('Please enter your login ID / email and password / PIN.');
   }
   const supabase = getSupabaseClient();
   const { error } = await supabase.auth.signInWithPassword({
     email: cleanEmail,
     password,
   });
-  throwIfError(error, 'Email Sign-In');
+  if (error) {
+    throw new Error(formatSupabaseAuthError(error, 'Sign-In'));
+  }
+}
+
+export async function sendEmailOtpSupabase(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email: cleanEmail,
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: window.location.origin,
+    },
+  });
+  if (error) {
+    const lower = error.message.toLowerCase();
+    if (lower.includes('signups not allowed') || lower.includes('user not found')) {
+      throw new Error('No approved account found for this email. Ask your business owner to add you first.');
+    }
+    throw new Error(formatSupabaseAuthError(error, 'Send Email Code'));
+  }
+}
+
+export async function verifyEmailOtpSupabase(email: string, token: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanToken = token.trim().replace(/\s+/g, '');
+  if (!cleanEmail || cleanToken.length < 6) {
+    throw new Error('Enter the 6-digit code sent to your email.');
+  }
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanToken,
+    type: 'email',
+  });
+  if (error) {
+    throw new Error(formatSupabaseAuthError(error, 'Verify Code'));
+  }
+}
+
+export async function sendPasswordResetSupabase(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Enter your registered email address first.');
+  }
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo: window.location.origin,
+  });
+  if (error) {
+    throw new Error(formatSupabaseAuthError(error, 'Reset Password'));
+  }
+}
+
+export async function updatePasswordSupabase(newPassword: string): Promise<void> {
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error('New password must be at least 6 characters.');
+  }
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.updateUser({
+    password: newPassword,
+  });
+  if (error) {
+    throw new Error(formatSupabaseAuthError(error, 'Update Password'));
+  }
 }
 
 export async function signUpWithEmailSupabase(
@@ -469,21 +564,36 @@ export async function findMemberBusinessIdsSb(uid: string): Promise<string[]> {
 export async function acceptInviteSb(user: AppUser, invite: BusinessInvite): Promise<void> {
   const supabase = getSupabaseClient();
   const ts = nowIso();
-  const { error: memErr } = await supabase.from('business_members').upsert({
-    business_id: invite.businessId,
-    uid: user.uid,
-    display_name: user.displayName || invite.displayName,
-    email: (user.email || invite.email).toLowerCase(),
-    role_id: invite.roleId,
-    role_name: invite.roleName,
-    base_type: invite.baseType,
-    permissions: invite.permissions,
-    status: 'active',
-    invite_id: invite.id,
-    created_at: ts,
-    updated_at: ts,
-  });
-  throwIfError(memErr, 'Create membership');
+
+  const { data: existingMember, error: selMemErr } = await supabase
+    .from('business_members')
+    .select('uid, status')
+    .eq('business_id', invite.businessId)
+    .eq('uid', user.uid)
+    .maybeSingle();
+  throwIfError(selMemErr, 'Check membership');
+
+  if (existingMember && existingMember.status === 'disabled') {
+    throw new Error('Your access to this business was disabled by the owner.');
+  }
+
+  if (!existingMember) {
+    const { error: memErr } = await supabase.from('business_members').insert({
+      business_id: invite.businessId,
+      uid: user.uid,
+      display_name: user.displayName || invite.displayName,
+      email: (user.email || invite.email).toLowerCase(),
+      role_id: invite.roleId,
+      role_name: invite.roleName,
+      base_type: invite.baseType,
+      permissions: invite.permissions,
+      status: 'active',
+      invite_id: invite.id,
+      created_at: ts,
+      updated_at: ts,
+    });
+    throwIfError(memErr, 'Create membership');
+  }
 
   const { error: invErr } = await supabase
     .from('business_invites')
@@ -1789,15 +1899,45 @@ export async function createWorkerAccountSb(
   const cleanEmail = email.trim().toLowerCase();
   const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'Team Worker';
   if (!cleanEmail || !cleanEmail.includes('@')) {
-    throw new Error('Please enter a valid worker email address.');
+    throw new Error('Please enter a valid worker email or Staff ID.');
   }
   if (!password || password.length < 6) {
-    throw new Error('Worker password must be at least 6 characters.');
+    throw new Error('Password / PIN must be at least 6 characters.');
   }
 
   const ownerSupabase = getSupabaseClient();
   const ts = nowIso();
   const invId = makeId('inv');
+
+  // If this worker already exists in this business, reactivate & update role immediately
+  const { data: existingInBiz } = await ownerSupabase
+    .from('business_members')
+    .select('*')
+    .eq('business_id', bizId)
+    .eq('email', cleanEmail)
+    .maybeSingle();
+
+  if (existingInBiz) {
+    const { error: updErr } = await ownerSupabase
+      .from('business_members')
+      .update({
+        display_name: cleanName,
+        role_id: role.id,
+        role_name: role.name,
+        base_type: role.baseType,
+        permissions: role.permissions,
+        status: 'active',
+        updated_at: ts,
+      })
+      .eq('business_id', bizId)
+      .eq('uid', existingInBiz.uid);
+    throwIfError(updErr, 'Update existing worker');
+    emitTablesChanged(['business_members']);
+    return {
+      status: 'active',
+      message: `${cleanName} is already on your team—role updated to ${role.name}. They can sign in with their existing password / PIN.`,
+    };
+  }
 
   // Ephemeral isolated client so Owner's active session is never overwritten
   const tempClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -1823,6 +1963,13 @@ export async function createWorkerAccountSb(
   if (error) {
     const msg = error.message.toLowerCase();
     if (msg.includes('already registered') || msg.includes('already exists') || msg.includes('user already')) {
+      // Remove any stale pending invites for this email in this business first
+      await ownerSupabase
+        .from('business_invites')
+        .delete()
+        .eq('business_id', bizId)
+        .eq('email', cleanEmail);
+
       const { error: invErr } = await ownerSupabase.from('business_invites').insert({
         id: invId,
         email: cleanEmail,
@@ -1842,8 +1989,13 @@ export async function createWorkerAccountSb(
       emitTablesChanged(['business_invites']);
       return {
         status: 'invite_only',
-        message: `${cleanEmail} already had an account. Role "${role.name}" is assigned—they will open their work screen directly on next sign-in with their existing password.`,
+        message: `${cleanName} already had a registered login. Role "${role.name}" is assigned—they will enter their work screen directly on sign-in with their existing password / PIN (or Email OTP).`,
       };
+    }
+    if (msg.includes('rate limit')) {
+      throw new Error(
+        'Supabase email limit reached (2 verification emails/hour on free tier). Turn OFF "Confirm email" in Supabase -> Authentication -> Providers -> Email so you can create unlimited Staff PIN & password logins instantly.',
+      );
     }
     throw new Error(`Create Worker Login: ${error.message}`);
   }
@@ -1869,7 +2021,7 @@ export async function createWorkerAccountSb(
   });
   throwIfError(memErr, 'Add worker to business');
 
-  const hasSession = Boolean(data.session);
+  // Record invite as accepted immediately because membership row already exists
   const { error: invErr } = await ownerSupabase.from('business_invites').insert({
     id: invId,
     email: cleanEmail,
@@ -1880,13 +2032,14 @@ export async function createWorkerAccountSb(
     role_name: role.name,
     base_type: role.baseType,
     permissions: role.permissions,
-    status: hasSession ? 'accepted' : 'pending',
+    status: 'accepted',
     invited_by: ownerUid,
     created_at: ts,
     updated_at: ts,
   });
   throwIfError(invErr, 'Record worker assignment');
 
+  const hasSession = Boolean(data.session);
   if (hasSession) {
     await tempClient.from('user_profiles').upsert({
       uid: workerUid,
@@ -1901,14 +2054,14 @@ export async function createWorkerAccountSb(
     emitTablesChanged(['business_members', 'business_invites']);
     return {
       status: 'active',
-      message: `${cleanName} is ready! Give them ${cleanEmail} and the password you set—they will go straight to their ${role.name} page.`,
+      message: `${cleanName} is active right now! Share their login details below so they open ${role.name} directly.`,
     };
   }
 
   emitTablesChanged(['business_members', 'business_invites']);
   return {
     status: 'pending_email_confirm',
-    message: `${cleanName} created! Note: Supabase "Confirm email" is currently ON—turn it OFF in Supabase -> Authentication -> Providers -> Email so workers can sign in immediately without email verification.`,
+    message: `${cleanName} added! Note: Supabase "Confirm email" is currently ON. Turn it OFF once in Supabase -> Authentication -> Providers -> Email (uncheck Confirm email -> Save) so Staff PIN and password logins work instantly without email confirmation.`,
   };
 }
 
@@ -1933,6 +2086,34 @@ export async function updateMemberRoleSb(
     .eq('uid', member.uid);
   throwIfError(error, 'Update member role');
   emitTablesChanged(['business_members']);
+}
+
+export async function removeBusinessMemberSb(
+  bizId: string,
+  ownerId: string,
+  member: BusinessMember,
+): Promise<void> {
+  if (member.uid === ownerId) {
+    throw new Error('The business owner cannot be removed.');
+  }
+  const supabase = getSupabaseClient();
+
+  const { error: memErr } = await supabase
+    .from('business_members')
+    .delete()
+    .eq('business_id', bizId)
+    .eq('uid', member.uid);
+  throwIfError(memErr, 'Remove team member');
+
+  if (member.email) {
+    await supabase
+      .from('business_invites')
+      .delete()
+      .eq('business_id', bizId)
+      .eq('email', member.email.toLowerCase());
+  }
+
+  emitTablesChanged(['business_members', 'business_invites']);
 }
 
 export async function deleteInviteSb(inviteId: string): Promise<void> {
@@ -2066,6 +2247,7 @@ export function subscribeSupabaseWorkspaceOwnerData(
         .from('business_members')
         .select('*')
         .eq('business_id', bizId)
+        .eq('status', 'active')
         .limit(50);
       if (error) throw error;
       return (data || []).map(mapMember);
