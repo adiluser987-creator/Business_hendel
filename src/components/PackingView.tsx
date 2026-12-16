@@ -709,7 +709,7 @@ export const PackingView: React.FC<PackingViewProps> = ({
                 type="text"
                 value={customBrandName}
                 onChange={(e) => setCustomBrandName(e.target.value)}
-                placeholder="e.g., Shreeji Brand or Shop Name"
+                placeholder="e.g., MS Namkeen or Shop Name"
                 className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
               />
             </div>

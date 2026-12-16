@@ -9,11 +9,13 @@ import {
   Menu,
   PackageCheck,
   Settings,
+  ShieldCheck,
   Truck,
   Wheat,
   X,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
+import { BrandLogo } from './components/BrandLogo';
 import { CustomersLedgerView } from './components/CustomersLedgerView';
 import { DashboardOverview } from './components/DashboardOverview';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -22,6 +24,7 @@ import { PackingView } from './components/PackingView';
 import { PaymentsDueView } from './components/PaymentsDueView';
 import { ProductionView } from './components/ProductionView';
 import { RawMaterialsView } from './components/RawMaterialsView';
+import { RoleManagementView } from './components/RoleManagementView';
 import { RolesAndSettingsView } from './components/RolesAndSettingsView';
 import { SalesAndFeriView } from './components/SalesAndFeriView';
 import {
@@ -84,22 +87,19 @@ function AppShell() {
   const [section, setSection] = useState<AppSection>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [previewRoleId, setPreviewRoleId] = useState<string>('');
-  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
   const [metaResolved, setMetaResolved] = useState({ biz: false, member: false });
 
   useEffect(() => {
-    const unsub = subscribeToAuth(
-      async (u) => {
-        setUser(u);
-        if (!u) {
-          setActiveBusinessId('');
-          setBusiness(null);
-          setMyMember(null);
-          setMetaResolved({ biz: false, member: false });
-          setPasswordRecoveryMode(false);
-          setAuthReady(true);
-          return;
-        }
+    const unsub = subscribeToAuth(async (u) => {
+      setUser(u);
+      if (!u) {
+        setActiveBusinessId('');
+        setBusiness(null);
+        setMyMember(null);
+        setMetaResolved({ biz: false, member: false });
+        setAuthReady(true);
+        return;
+      }
         setSetupLoading(true);
         setSetupError('');
         try {
@@ -147,11 +147,7 @@ function AppShell() {
           setSetupLoading(false);
           setAuthReady(true);
         }
-      },
-      () => {
-        setPasswordRecoveryMode(true);
-      },
-    );
+      });
     return unsub;
   }, []);
 
@@ -304,8 +300,14 @@ function AppShell() {
         visible: effectiveIsOwner || effectivePerms.paymentsView,
       },
       {
+        id: 'role_management',
+        label: 'Role Management',
+        icon: <ShieldCheck className="w-4 h-4" />,
+        visible: effectiveIsOwner || effectivePerms.canManageRoles,
+      },
+      {
         id: 'roles_settings',
-        label: 'Roles & Backup',
+        label: 'Backup & Settings',
         icon: <Settings className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.canManageRoles,
       },
@@ -352,15 +354,13 @@ function AppShell() {
     };
   }, [mobileNavOpen]);
 
-  if (!authReady || setupLoading || !user || !activeBusinessId || passwordRecoveryMode) {
+  if (!authReady || setupLoading || !user || !activeBusinessId) {
     return (
       <AuthGate
         user={user}
         authReady={authReady && !setupLoading}
         ownedBusinesses={ownedBusinesses}
         setupError={setupError}
-        passwordRecoveryMode={passwordRecoveryMode}
-        onPasswordUpdated={() => setPasswordRecoveryMode(false)}
         onWorkspaceReady={(bizId) => setActiveBusinessId(bizId)}
       />
     );
@@ -422,17 +422,20 @@ function AppShell() {
   }).format(new Date());
 
   return (
-    <div className="min-h-screen bg-[#F6F5F1] flex overflow-x-clip">
-      {/* Espresso Charcoal Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] bg-[#181614] text-[#F5F3EE] border-r border-stone-800/80">
-        <div className="h-16 px-5 flex items-center border-b border-stone-800/80">
+    <div className="min-h-screen bg-[#F7F5F9] flex overflow-x-clip">
+      {/* MS Namkeen Royal Plum Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] bg-gradient-to-b from-[#2B0854] via-[#220644] to-[#170330] text-[#F7F3FC] border-r border-purple-950/80">
+        <div className="h-16 px-5 flex items-center border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-sm shrink-0 shadow-sm">
-              NF
+            <BrandLogo size="sm" />
+            <div className="min-w-0">
+              <span className="font-display font-bold text-base text-white truncate tracking-tight block leading-tight">
+                {business.name}
+              </span>
+              <span className="text-[11px] text-amber-300/85 truncate block leading-tight">
+                MS Namkeen Operations
+              </span>
             </div>
-            <span className="font-display font-bold text-base text-white truncate tracking-tight">
-              {business.name}
-            </span>
           </div>
         </div>
 
@@ -444,10 +447,10 @@ function AppShell() {
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                   active
                     ? 'bg-gradient-to-r from-[#D97706] to-[#B45309] text-white shadow-sm'
-                    : 'text-stone-300 hover:bg-stone-800/75 hover:text-white'
+                    : 'text-purple-100/80 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
@@ -457,7 +460,7 @@ function AppShell() {
                 {item.count !== undefined && (
                   <span
                     className={`font-mono tabular-nums text-[11px] font-semibold ${
-                      active ? 'text-white' : 'text-amber-400'
+                      active ? 'text-white' : 'text-amber-300'
                     }`}
                   >
                     {item.count}
@@ -468,19 +471,19 @@ function AppShell() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-stone-800/80 space-y-3 bg-[#141210]">
+        <div className="p-4 border-t border-white/10 space-y-3 bg-[#15032C]">
           <div>
             <div className="text-xs font-semibold text-white truncate">
               {myMember.displayName}
             </div>
-            <div className="text-xs text-stone-400 mt-0.5">
+            <div className="text-xs text-purple-200/75 mt-0.5">
               {effectiveRoleName}
             </div>
           </div>
           <button
             type="button"
             onClick={() => signOutAccount()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-stone-200 border border-stone-700/80 rounded-xl hover:bg-stone-800 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-purple-100 border border-white/15 rounded-xl hover:bg-white/10 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -492,15 +495,13 @@ function AppShell() {
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#120224]/65 backdrop-blur-[2px]"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative w-72 max-w-[82vw] bg-[#181614] text-[#F5F3EE] h-full flex flex-col z-10 shadow-2xl">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-stone-800">
+          <aside className="relative w-72 max-w-[82vw] bg-gradient-to-b from-[#2B0854] via-[#220644] to-[#170330] text-[#F7F3FC] h-full flex flex-col z-10 shadow-2xl">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-xs shrink-0">
-                  NF
-                </div>
+                <BrandLogo size="sm" />
                 <span className="font-display font-bold text-sm text-white truncate">
                   {business.name}
                 </span>
@@ -508,7 +509,7 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-white"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-purple-200 hover:text-white"
                 aria-label="Close navigation"
               >
                 <X className="w-5 h-5" />
@@ -526,7 +527,7 @@ function AppShell() {
                   className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium rounded-xl ${
                     section === item.id
                       ? 'bg-gradient-to-r from-[#D97706] to-[#B45309] text-white'
-                      : 'text-stone-300 hover:bg-stone-800'
+                      : 'text-purple-100/80 hover:bg-white/10'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -539,15 +540,15 @@ function AppShell() {
                 </button>
               ))}
             </nav>
-            <div className="p-4 border-t border-stone-800 space-y-3 bg-[#141210] pb-safe">
+            <div className="p-4 border-t border-white/10 space-y-3 bg-[#15032C] pb-safe">
               <div>
                 <div className="text-xs font-semibold text-white truncate">{myMember.displayName}</div>
-                <div className="text-xs text-stone-400 mt-0.5">{effectiveRoleName}</div>
+                <div className="text-xs text-purple-200/75 mt-0.5">{effectiveRoleName}</div>
               </div>
               <button
                 type="button"
                 onClick={() => signOutAccount()}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-stone-200 border border-stone-700 rounded-xl hover:bg-stone-800"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-purple-100 border border-white/15 rounded-xl hover:bg-white/10"
               >
                 <LogOut className="w-4 h-4" />
                 Sign Out
@@ -559,21 +560,19 @@ function AppShell() {
 
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-[52px] lg:h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E1D8] px-3.5 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+        <header className="h-[54px] lg:h-16 bg-white/95 backdrop-blur-md border-b border-[#E6DFEF] px-3.5 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             {navItems.length > 1 ? (
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
-                className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center text-stone-700 hover:text-stone-900 rounded-xl hover:bg-stone-100 active:bg-stone-200/70 transition-colors"
+                className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center text-[#2B0854] hover:bg-[#FAF8FC] rounded-xl active:bg-purple-100/70 transition-colors"
                 aria-label="Open navigation"
               >
                 <Menu className="w-5 h-5" />
               </button>
             ) : (
-              <div className="lg:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#B45309] text-white flex items-center justify-center font-display font-bold text-xs shrink-0 shadow-xs">
-                NF
-              </div>
+              <BrandLogo size="sm" className="lg:hidden" />
             )}
             <div className="min-w-0">
               <div className="flex items-baseline gap-2 min-w-0">
@@ -726,13 +725,20 @@ function AppShell() {
             />
           )}
 
-          {section === 'roles_settings' && (
-            <RolesAndSettingsView
+          {section === 'role_management' && (
+            <RoleManagementView
               business={business}
               uid={user.uid}
               roles={roles}
               members={members}
               invites={bizInvites}
+            />
+          )}
+
+          {section === 'roles_settings' && (
+            <RolesAndSettingsView
+              business={business}
+              roles={roles}
               allDataBackup={{
                 products,
                 rawMaterials,
@@ -751,7 +757,7 @@ function AppShell() {
         {navItems.length > 1 && (
           <nav
             aria-label="Mobile sections"
-            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E1D8] shadow-[0_-4px_18px_rgba(24,22,20,0.05)] pb-safe"
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6DFEF] shadow-[0_-4px_18px_rgba(37,8,71,0.06)] pb-safe"
           >
             <div className="h-[54px] px-1 flex items-stretch justify-around">
               {(navItems.length > 4 ? navItems.slice(0, 4) : navItems).map((item) => {
@@ -765,7 +771,8 @@ function AppShell() {
                   sales_feri: 'Feri',
                   customers_ledger: 'Khata',
                   payments_due: 'Dues',
-                  roles_settings: 'Roles',
+                  role_management: 'Team',
+                  roles_settings: 'Backup',
                 };
                 return (
                   <button
@@ -773,7 +780,7 @@ function AppShell() {
                     type="button"
                     onClick={() => setSection(item.id)}
                     className={`relative flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold transition-colors ${
-                      active ? 'text-[#B45309]' : 'text-stone-500 hover:text-stone-800'
+                      active ? 'text-[#2B0854]' : 'text-stone-500 hover:text-stone-800'
                     }`}
                   >
                     {active && (

@@ -75,6 +75,7 @@ import {
   deleteProductSb,
   deleteProductionOrderSb,
   deleteRawMaterialSb,
+  deleteRoleDefinitionSb,
   deleteSaleRecordSb,
   ensureUserProfileSb,
   findMemberBusinessIdsSb,
@@ -1773,6 +1774,15 @@ export async function removeBusinessMember(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${bizId}/members/${member.uid}`);
+  }
+}
+
+export async function deleteRoleDefinition(bizId: string, roleId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteRoleDefinitionSb(bizId, roleId);
+  try {
+    await deleteDoc(doc(db, 'businesses', bizId, 'roles', roleId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `businesses/${bizId}/roles/${roleId}`);
   }
 }
 

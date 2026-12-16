@@ -2098,6 +2098,19 @@ export async function removeBusinessMemberSb(
   }
   const supabase = getSupabaseClient();
 
+  try {
+    const { error: rpcErr } = await supabase.rpc('delete_worker_account', {
+      target_biz_id: bizId,
+      target_uid: member.uid,
+    });
+    if (!rpcErr) {
+      emitTablesChanged(['business_members', 'business_invites']);
+      return;
+    }
+  } catch {
+    // Fallback below if delete_worker_account RPC is not yet installed in SQL Editor
+  }
+
   const { error: memErr } = await supabase
     .from('business_members')
     .delete()
@@ -2114,6 +2127,17 @@ export async function removeBusinessMemberSb(
   }
 
   emitTablesChanged(['business_members', 'business_invites']);
+}
+
+export async function deleteRoleDefinitionSb(bizId: string, roleId: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from('business_roles')
+    .delete()
+    .eq('business_id', bizId)
+    .eq('id', roleId);
+  throwIfError(error, 'Delete role');
+  emitTablesChanged(['business_roles']);
 }
 
 export async function deleteInviteSb(inviteId: string): Promise<void> {

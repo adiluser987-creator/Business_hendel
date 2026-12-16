@@ -421,6 +421,7 @@ export type AppSection =
   | 'sales_feri'
   | 'customers_ledger'
   | 'payments_due'
+  | 'role_management'
   | 'roles_settings';
 
 export function getPackedTotalKg(counts: PackedCounts): number {

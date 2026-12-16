@@ -27,6 +27,7 @@ import {
   getPackedTotalKg,
 } from '../types/business';
 import { BottomSheetModal } from './BottomSheetModal';
+import { BrandLogo } from './BrandLogo';
 import { PackVisual } from './PackVisual';
 
 interface DashboardOverviewProps {
@@ -176,18 +177,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      {/* Executive Espresso Command Banner */}
-      <div className="bg-[#181614] text-white rounded-2xl p-4 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 shadow-[0_8px_24px_rgba(24,22,20,0.08)]">
-        <div className="max-w-2xl">
-          <div className="text-xs font-medium text-amber-400">
-            {businessName} · View: {roleName}
+      {/* MS Namkeen Royal Plum Command Banner */}
+      <div className="bg-gradient-to-br from-[#2B0854] via-[#220644] to-[#16032E] text-white rounded-2xl p-4 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 shadow-[0_12px_32px_rgba(37,8,71,0.16)] border border-purple-900/50">
+        <div className="flex items-start gap-4 max-w-2xl">
+          <BrandLogo size="md" className="hidden sm:flex mt-0.5" />
+          <div>
+            <div className="text-xs font-medium text-amber-300">
+              {businessName} · View: {roleName}
+            </div>
+            <h2 className="mt-1 text-xl sm:text-3xl font-display font-bold text-white tracking-tight">
+              Daily Operations Dashboard
+            </h2>
+            <p className="mt-1.5 text-xs sm:text-sm text-purple-100/80 leading-relaxed">
+              Real-time control across cooking batches, 0.5kg/1kg Plain, Named &amp; Other Name packs, Feri routes, and customer dues.
+            </p>
           </div>
-          <h2 className="mt-1.5 text-xl sm:text-3xl font-display font-bold text-white tracking-tight">
-            Daily Operations Dashboard
-          </h2>
-          <p className="mt-1.5 text-xs sm:text-sm text-stone-300 leading-relaxed">
-            Real-time control across cooking batches, 0.5kg/1kg Plain, Named & Other Name packs, Feri routes, and customer dues.
-          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
@@ -195,9 +199,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('production')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-stone-800 text-white border border-stone-700 rounded-xl hover:bg-stone-700 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white/10 text-white border border-white/20 rounded-xl hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
             >
-              <Flame className="w-4 h-4 text-amber-400" />
+              <Flame className="w-4 h-4 text-amber-300" />
               Production ({pendingProduction.length})
             </button>
           )}
@@ -205,9 +209,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('packing')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white text-stone-900 rounded-xl hover:bg-stone-100 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white text-[#2B0854] rounded-xl hover:bg-purple-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <PackageCheck className="w-4 h-4 text-amber-700" />
+              <PackageCheck className="w-4 h-4 text-[#2B0854]" />
               Packing Queue ({pendingPacking.length})
             </button>
           )}
@@ -218,7 +222,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-600 transition-colors whitespace-nowrap shrink-0"
             >
               <Truck className="w-4 h-4" />
-              Feri & Home Sell
+              Feri &amp; Home Sell
             </button>
           )}
         </div>
@@ -372,7 +376,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   key={p.id}
                   type="button"
                   onClick={() => setDetailProductId(p.id)}
-                  className="text-left p-3.5 sm:p-4 rounded-xl border border-[#E7E4DC] bg-[#FAF9F6] hover:border-amber-500 hover:bg-amber-50/40 active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  className="text-left p-3.5 sm:p-4 rounded-xl border border-[#E6DFEF] bg-[#FAF8FC] hover:border-[#3C0D73] hover:bg-purple-50/50 active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3C0D73]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs sm:text-sm font-display font-bold text-stone-900 truncate">
@@ -402,7 +406,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 Stock Composition by Namkeen Item
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
-                Loose bulk (amber) vs Packed 0.5kg/1kg stock (espresso) in kg
+                Loose bulk (amber) vs Packed 0.5kg/1kg stock (royal plum) in kg
               </p>
             </div>
             {permissions.inventoryView && (
@@ -438,7 +442,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         <strong className="text-stone-900">{totalKg.toFixed(1)} kg</strong>
                       </span>
                     </div>
-                    <div className="h-3 w-full bg-[#F2EFE8] rounded-full overflow-hidden flex">
+                    <div className="h-3 w-full bg-[#EFEBF5] rounded-full overflow-hidden flex">
                       <div
                         style={{ width: `${looseWidth}%` }}
                         className="bg-[#D97706] h-full transition-all"
@@ -446,7 +450,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       />
                       <div
                         style={{ width: `${packedWidth}%` }}
-                        className="bg-[#181614] h-full transition-all"
+                        className="bg-[#2B0854] h-full transition-all"
                         title={`Packed: ${packedKg} kg`}
                       />
                     </div>
@@ -460,7 +464,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   Loose Bulk (Packing &amp; Home 1kg+)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#181614]" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#2B0854]" />
                   Packed Pouches (Plain / Named / Other)
                 </span>
               </div>

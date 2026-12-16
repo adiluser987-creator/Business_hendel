@@ -318,6 +318,50 @@ as $$
   );
 $$;
 
+create or replace function public.delete_worker_account(target_biz_id text, target_uid text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_owner text;
+  v_email text;
+begin
+  if not public.is_biz_owner(target_biz_id) then
+    raise exception 'Only the business owner can permanently delete workers.';
+  end if;
+
+  select owner_id into v_owner from public.businesses where id = target_biz_id;
+  if v_owner = target_uid then
+    raise exception 'The business owner cannot be deleted.';
+  end if;
+
+  select email into v_email
+  from public.business_members
+  where business_id = target_biz_id and uid = target_uid;
+
+  delete from public.business_members
+  where business_id = target_biz_id and uid = target_uid;
+
+  if v_email is not null and v_email <> '' then
+    delete from public.business_invites
+    where business_id = target_biz_id and lower(email) = lower(v_email);
+  end if;
+
+  -- If the worker is not a member or owner of any other business, permanently purge profile and auth login
+  if not exists (select 1 from public.business_members where uid = target_uid)
+     and not exists (select 1 from public.businesses where owner_id = target_uid) then
+    delete from public.user_profiles where uid = target_uid;
+    begin
+      delete from auth.users where id::text = target_uid;
+    exception when others then
+      null;
+    end;
+  end if;
+end;
+$$;
+
 -- ============================================================================
 -- Enable Row Level Security (RLS) on All Tables
 -- ============================================================================
