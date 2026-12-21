@@ -15,16 +15,22 @@ import {
 import {
   createProductionOrder,
   deleteProductionOrder,
+  deleteProductionOrdersBulk,
   updateProductionOrderStatus,
 } from '../lib/businessService';
 import {
   Customer,
+  KG_PER_KATA,
   PermissionMap,
   Product,
   ProductionOrder,
   RawMaterial,
   RawMaterialUsageItem,
   TimestampLike,
+  besanKgToKata,
+  formatBesanKata,
+  formatKata,
+  kataToBesanKg,
 } from '../types/business';
 import { BottomSheetModal } from './BottomSheetModal';
 
@@ -100,6 +106,8 @@ function formatEntryDateTime(date: Date): string {
   }).format(date);
 }
 
+const KATA_PRESETS = [0.5, 1, 1.5, 2, 3, 4];
+
 export const ProductionView: React.FC<ProductionViewProps> = ({
   bizId,
   uid,
@@ -116,7 +124,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
   const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [productId, setProductId] = useState(products[0]?.id || '');
-  const [targetKg, setTargetKg] = useState('30');
+  const [targetKata, setTargetKata] = useState('1');
   const [orderType, setOrderType] = useState<'regular' | 'customer_order'>('regular');
   const [customerId, setCustomerId] = useState('');
   const [notes, setNotes] = useState('');
@@ -124,9 +132,24 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
 
   const [actionOrder, setActionOrder] = useState<ProductionOrder | null>(null);
   const [actionMode, setActionMode] = useState<'update' | 'complete'>('complete');
-  const [producedKg, setProducedKg] = useState('0');
+  const [producedKata, setProducedKata] = useState('1');
   const [completeNotes, setCompleteNotes] = useState('');
   const [usedItems, setUsedItems] = useState<Record<string, string>>({});
+
+  // Two-tap inline delete confirms (no window.confirm)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmClearCompleted, setConfirmClearCompleted] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  const besanMaterial = useMemo(
+    () => rawMaterials.find((rm) => rm.name.toLowerCase().includes('besan') || rm.name.toLowerCase().includes('gram flour')),
+    [rawMaterials],
+  );
+
+  const completedOrders = useMemo(
+    () => orders.filter((o) => o.status === 'completed'),
+    [orders],
+  );
 
   const visibleOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -147,8 +170,9 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
         dateKey: string;
         label: string;
         items: Array<{ order: ProductionOrder; createdDate: Date }>;
-        totalTargetKg: number;
-        totalProducedKg: number;
+        totalTargetKata: number;
+        totalProducedKata: number;
+        totalBesanKg: number;
         completedCount: number;
       }
     >();
@@ -162,28 +186,41 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
           dateKey,
           label: formatDateHeading(dateKey),
           items: [],
-          totalTargetKg: 0,
-          totalProducedKg: 0,
+          totalTargetKata: 0,
+          totalProducedKata: 0,
+          totalBesanKg: 0,
           completedCount: 0,
         };
         map.set(dateKey, group);
       }
       group.items.push({ order, createdDate });
-      group.totalTargetKg = Number((group.totalTargetKg + order.targetKg).toFixed(2));
-      group.totalProducedKg = Number((group.totalProducedKg + order.producedKg).toFixed(2));
+      group.totalTargetKata = Number((group.totalTargetKata + besanKgToKata(order.targetKg)).toFixed(2));
+      group.totalProducedKata = Number((group.totalProducedKata + besanKgToKata(order.producedKg)).toFixed(2));
+      const effectiveBesan = order.producedKg > 0 ? order.producedKg : order.targetKg;
+      group.totalBesanKg = Number((group.totalBesanKg + effectiveBesan).toFixed(1));
       if (order.status === 'completed') group.completedCount += 1;
     }
 
     return Array.from(map.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
   }, [visibleOrders]);
 
-  const totalTargetAll = useMemo(
-    () => visibleOrders.reduce((s, o) => s + o.targetKg, 0),
+  const totalTargetKataAll = useMemo(
+    () => Number(visibleOrders.reduce((s, o) => s + besanKgToKata(o.targetKg), 0).toFixed(2)),
     [visibleOrders],
   );
-  const totalProducedAll = useMemo(
-    () => visibleOrders.reduce((s, o) => s + o.producedKg, 0),
+  const totalProducedKataAll = useMemo(
+    () => Number(visibleOrders.reduce((s, o) => s + besanKgToKata(o.producedKg), 0).toFixed(2)),
     [visibleOrders],
+  );
+  const totalActiveKata = useMemo(
+    () =>
+      Number(
+        orders
+          .filter((o) => o.status !== 'completed')
+          .reduce((s, o) => s + besanKgToKata(o.targetKg), 0)
+          .toFixed(2),
+      ),
+    [orders],
   );
 
   const isDateExpanded = (dateKey: string, idx: number) => {
@@ -211,12 +248,14 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
     const prod = products.find((p) => p.id === (productId || products[0]?.id));
     if (!prod) return;
     const cust = customers.find((c) => c.id === customerId);
+    const kataNum = Math.max(0.25, Number(targetKata) || 1);
+    const besanKg = kataToBesanKg(kataNum);
     setSaving(true);
     try {
       await createProductionOrder(bizId, uid, {
         productId: prod.id,
         productName: prod.name,
-        targetKg: Number(targetKg) || 10,
+        targetKg: besanKg,
         orderType,
         customerId: orderType === 'customer_order' ? cust?.id || '' : '',
         customerName: orderType === 'customer_order' ? cust?.name || '' : '',
@@ -242,17 +281,33 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
   const openActionModal = (order: ProductionOrder, mode: 'update' | 'complete') => {
     setActionOrder(order);
     setActionMode(mode);
-    if (mode === 'complete') {
-      setProducedKg(String(order.producedKg > 0 ? order.producedKg : order.targetKg));
-    } else {
-      setProducedKg(String(order.producedKg));
-    }
+    const initialKata =
+      mode === 'complete'
+        ? besanKgToKata(order.producedKg > 0 ? order.producedKg : order.targetKg)
+        : besanKgToKata(order.producedKg);
+    setProducedKata(String(initialKata));
     setCompleteNotes(order.notes);
+
     const initialMap: Record<string, string> = {};
     for (const u of order.rawMaterialsUsed) {
       initialMap[u.materialId] = String(u.quantity);
     }
+    // Auto-prefill Besan deduction from Kata (1 kato = 20 kg besan)
+    if (besanMaterial && !initialMap[besanMaterial.id] && initialKata > 0) {
+      initialMap[besanMaterial.id] = String(kataToBesanKg(initialKata));
+    }
     setUsedItems(initialMap);
+  };
+
+  const updateProducedKataWithBesan = (nextKataStr: string) => {
+    setProducedKata(nextKataStr);
+    const parsed = Number(nextKataStr);
+    if (besanMaterial && parsed > 0) {
+      setUsedItems((prev) => ({
+        ...prev,
+        [besanMaterial.id]: String(kataToBesanKg(parsed)),
+      }));
+    }
   };
 
   const handleActionSubmit = async (e: React.FormEvent) => {
@@ -268,16 +323,17 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
       }))
       .filter((x) => x.quantity > 0);
 
-    const parsedKg =
+    const parsedKata =
       actionMode === 'complete'
-        ? Number(producedKg) || actionOrder.targetKg
-        : Math.max(0, Number(producedKg) || 0);
+        ? Number(producedKata) || besanKgToKata(actionOrder.targetKg)
+        : Math.max(0, Number(producedKata) || 0);
+    const parsedBesanKg = kataToBesanKg(parsedKata);
 
     setSaving(true);
     try {
       await updateProductionOrderStatus(bizId, uid, actionOrder, prod, rawMaterials, {
         status: actionMode === 'complete' ? 'completed' : 'in_progress',
-        producedKg: parsedKg,
+        producedKg: parsedBesanKg,
         rawMaterialsUsed,
         notes: completeNotes,
       });
@@ -287,11 +343,73 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
     }
   };
 
+  const handleSingleDelete = async (orderId: string) => {
+    if (confirmDeleteId !== orderId) {
+      setConfirmDeleteId(orderId);
+      return;
+    }
+    await deleteProductionOrder(bizId, orderId);
+    setConfirmDeleteId(null);
+  };
+
+  const handleClearCompleted = async () => {
+    if (completedOrders.length === 0) return;
+    setClearing(true);
+    try {
+      await deleteProductionOrdersBulk(
+        bizId,
+        completedOrders.map((o) => o.id),
+      );
+      setConfirmClearCompleted(false);
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  const parsedTargetKata = Math.max(0, Number(targetKata) || 0);
+  const parsedActionKata = Math.max(0, Number(producedKata) || 0);
+
   return (
     <div className="space-y-4 sm:space-y-5">
+      {/* MS Namkeen Kata Production Banner */}
+      <div className="bg-gradient-to-br from-[#2B0854] via-[#220644] to-[#16032E] text-white rounded-2xl p-4 sm:p-6 grid grid-cols-2 md:grid-cols-4 gap-4 items-center shadow-[0_8px_24px_rgba(37,8,71,0.14)]">
+        <div className="col-span-2">
+          <div className="text-xs font-medium text-[#F5D042]">
+            Kata Production Board · 1 Kato = {KG_PER_KATA} kg Besan
+          </div>
+          <h2 className="mt-1 text-lg sm:text-2xl font-display font-bold text-white">
+            Track Batches in Kata
+          </h2>
+          <p className="mt-1 text-xs text-purple-100/80 leading-relaxed">
+            0.5 kato = 10 kg besan · 1 kato = 20 kg besan · 2 kata = 40 kg besan. Besan deducts automatically on completion.
+          </p>
+        </div>
+
+        <div className="border-t border-white/10 pt-3 md:border-t-0 md:pt-0 md:border-l md:pl-5">
+          <div className="text-xs text-purple-200/75">Active Queue</div>
+          <div className="mt-1 text-xl sm:text-2xl font-display font-bold font-mono tabular-nums text-white">
+            {formatKata(totalActiveKata)}
+          </div>
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#F5D042]">
+            {kataToBesanKg(totalActiveKata)} kg besan needed
+          </div>
+        </div>
+
+        <div className="border-t border-white/10 pt-3 md:border-t-0 md:pt-0 md:border-l md:pl-5">
+          <div className="text-xs text-purple-200/75">Besan Available</div>
+          <div className="mt-1 text-xl sm:text-2xl font-display font-bold font-mono tabular-nums text-white">
+            {besanMaterial ? `${besanMaterial.currentStock} kg` : '—'}
+          </div>
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-purple-200/80">
+            {besanMaterial ? `≈ ${formatKata(besanKgToKata(besanMaterial.currentStock))}` : 'Add Besan in Kacho Mall'}
+          </div>
+        </div>
+      </div>
+
+      {/* Controls Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 bg-[#EAE7DF] rounded-xl shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#EDE8F4] rounded-xl shrink-0">
             {(['active', 'completed', 'all'] as const).map((tab) => (
               <button
                 key={tab}
@@ -299,7 +417,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                 onClick={() => setFilter(tab)}
                 className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-lg capitalize transition-colors whitespace-nowrap shrink-0 ${
                   filter === tab
-                    ? 'bg-white text-stone-900 shadow-xs'
+                    ? 'bg-white text-[#2B0854] shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -308,12 +426,12 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#E5E1D8] rounded-xl shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#E6DFEF] rounded-xl shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('cards')}
               className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors ${
-                viewMode === 'cards' ? 'bg-[#181614] text-white' : 'text-stone-500 hover:text-stone-800'
+                viewMode === 'cards' ? 'bg-[#2B0854] text-white' : 'text-stone-500 hover:text-stone-800'
               }`}
               title="Task Cards"
               aria-label="Card view"
@@ -324,7 +442,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               type="button"
               onClick={() => setViewMode('table')}
               className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors ${
-                viewMode === 'table' ? 'bg-[#181614] text-white' : 'text-stone-500 hover:text-stone-800'
+                viewMode === 'table' ? 'bg-[#2B0854] text-white' : 'text-stone-500 hover:text-stone-800'
               }`}
               title="Table View"
               aria-label="Table view"
@@ -333,8 +451,8 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 bg-white border border-[#E5E1D8] rounded-xl px-2.5 min-h-[42px]">
-            <Calendar className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+          <div className="inline-flex items-center gap-1.5 bg-white border border-[#E6DFEF] rounded-xl px-2.5 min-h-[42px]">
+            <Calendar className="w-3.5 h-3.5 text-[#2B0854] shrink-0" />
             <input
               type="date"
               value={selectedDateKey}
@@ -354,29 +472,68 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
           </div>
         </div>
 
-        {permissions.productionWrite && (
-          <button
-            type="button"
-            onClick={() => {
-              setProductId(products[0]?.id || '');
-              setTargetKg('30');
-              setOrderType('regular');
-              setCustomerId('');
-              setNotes('');
-              setCreateOpen(true);
-            }}
-            disabled={products.length === 0}
-            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800 disabled:opacity-50 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            {isOwner ? 'Assign Production Batch' : 'Add Production Task'}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {permissions.productionDelete && completedOrders.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmClearCompleted(true)}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 rounded-xl hover:bg-red-50 whitespace-nowrap shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Remove Old ({completedOrders.length})
+            </button>
+          )}
+
+          {permissions.productionWrite && (
+            <button
+              type="button"
+              onClick={() => {
+                setProductId(products[0]?.id || '');
+                setTargetKata('1');
+                setOrderType('regular');
+                setCustomerId('');
+                setNotes('');
+                setCreateOpen(true);
+              }}
+              disabled={products.length === 0}
+              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700 disabled:opacity-50 whitespace-nowrap shrink-0 shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              {isOwner ? 'Assign Kata Batch' : 'Add Kata Batch'}
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Inline Bulk Clear Confirmation */}
+      {confirmClearCompleted && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-red-900">
+            <strong>Delete all {completedOrders.length} completed production entries?</strong> This removes old records cleanly. Product stock is not changed.
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmClearCompleted(false)}
+              className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold bg-white border border-red-200 text-stone-700 rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={handleClearCompleted}
+              className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold bg-red-700 text-white rounded-xl hover:bg-red-800 disabled:opacity-60"
+            >
+              {clearing ? 'Deleting...' : 'Confirm Delete'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Date-Wise Summary Strip */}
       {visibleOrders.length > 0 && (
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-3.5 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#E6DFEF] rounded-2xl p-3.5 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
             <div>
               <span className="text-stone-500">Total Entries: </span>
@@ -388,15 +545,18 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Target: </span>
-              <span className="font-mono tabular-nums font-bold text-stone-900">
-                {totalTargetAll.toFixed(1)} kg
+              <span className="text-stone-500">Planned: </span>
+              <span className="font-mono tabular-nums font-bold text-[#2B0854]">
+                {formatKata(totalTargetKataAll)}
+              </span>
+              <span className="text-stone-400 font-mono ml-1">
+                ({kataToBesanKg(totalTargetKataAll)} kg besan)
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Made: </span>
+              <span className="text-stone-500">Done: </span>
               <span className="font-mono tabular-nums font-bold text-emerald-700">
-                {totalProducedAll.toFixed(1)} kg
+                {formatKata(totalProducedKataAll)}
               </span>
             </div>
           </div>
@@ -406,14 +566,14 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAllDatesExpanded(true)}
-                className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold border border-[#DCD8CE] rounded-lg text-stone-700 hover:bg-[#FAF9F6]"
+                className="min-h-[36px] px-3 py-1 text-[11px] font-semibold border border-[#DCD4E6] rounded-lg text-stone-700 hover:bg-[#FAF8FC]"
               >
                 Expand All
               </button>
               <button
                 type="button"
                 onClick={() => setAllDatesExpanded(false)}
-                className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold border border-[#DCD8CE] rounded-lg text-stone-700 hover:bg-[#FAF9F6]"
+                className="min-h-[36px] px-3 py-1 text-[11px] font-semibold border border-[#DCD4E6] rounded-lg text-stone-700 hover:bg-[#FAF8FC]"
               >
                 Summary Only
               </button>
@@ -423,10 +583,10 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
       )}
 
       {visibleOrders.length === 0 ? (
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl p-10 text-center text-xs text-stone-500">
+        <div className="bg-white border border-[#E6DFEF] rounded-2xl p-10 text-center text-xs text-stone-500">
           {selectedDateKey
-            ? `No production entries found for ${formatDateHeading(selectedDateKey)}.`
-            : 'No production tasks in this queue.'}
+            ? `No production batches found for ${formatDateHeading(selectedDateKey)}.`
+            : 'No production batches in this queue. Tap "Assign Kata Batch" to add one.'}
         </div>
       ) : viewMode === 'cards' ? (
         <div className="space-y-4">
@@ -435,13 +595,13 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
             return (
               <div
                 key={group.dateKey}
-                className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden"
+                className="bg-white border border-[#E6DFEF] rounded-2xl overflow-hidden"
               >
-                {/* One Row Date Summary Header */}
+                {/* One-Row Date Summary Header */}
                 <button
                   type="button"
                   onClick={() => toggleDateExpanded(group.dateKey, expanded)}
-                  className="w-full min-h-[54px] px-4 sm:px-5 py-3 bg-[#FAF8F4] hover:bg-[#F4F0E8] transition-colors flex flex-wrap items-center justify-between gap-2 text-left"
+                  className="w-full min-h-[54px] px-4 sm:px-5 py-3 bg-[#FAF8FC] hover:bg-[#F3EEF9] transition-colors flex flex-wrap items-center justify-between gap-2 text-left"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {expanded ? (
@@ -449,42 +609,52 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                     ) : (
                       <ChevronRight className="w-4 h-4 text-stone-500 shrink-0" />
                     )}
-                    <Calendar className="w-4 h-4 text-amber-700 shrink-0" />
+                    <Calendar className="w-4 h-4 text-[#2B0854] shrink-0" />
                     <span className="text-xs sm:text-sm font-display font-bold text-stone-900 truncate">
                       {group.label}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs font-mono tabular-nums">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#181614] text-white text-[11px] font-semibold">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-stone-700">
+                    <span className="font-bold text-[#2B0854]">
                       {group.items.length} {group.items.length === 1 ? 'entry' : 'entries'}
                     </span>
-                    <span className="text-stone-700">
-                      Target <strong className="text-stone-900">{group.totalTargetKg} kg</strong>
+                    <span aria-hidden="true" className="text-stone-300">·</span>
+                    <span>
+                      {formatKata(group.totalTargetKata)} ({kataToBesanKg(group.totalTargetKata)} kg besan)
                     </span>
-                    <span className="text-emerald-700">
-                      Made <strong>{group.totalProducedKg} kg</strong>
-                    </span>
+                    {group.totalProducedKata > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-stone-300">·</span>
+                        <span className="text-emerald-700 font-bold">
+                          Done {formatKata(group.totalProducedKata)}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </button>
 
                 {expanded && (
-                  <div className="p-3.5 sm:p-5 border-t border-[#ECE9E1] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 bg-[#FCFBF8]">
+                  <div className="p-3.5 sm:p-5 border-t border-[#ECE7F2] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 bg-[#FDFCFE]">
                     {group.items.map(({ order, createdDate }) => {
                       const canEdit =
                         permissions.productionWrite && (isOwner || order.status !== 'completed');
+                      const targetKataVal = besanKgToKata(order.targetKg);
+                      const producedKataVal = besanKgToKata(order.producedKg);
+                      const isConfirming = confirmDeleteId === order.id;
+
                       return (
                         <div
                           key={order.id}
-                          className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_2px_8px_rgba(24,22,20,0.04)] hover:border-stone-300 transition-colors"
+                          className="bg-white border border-[#E6DFEF] rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_2px_8px_rgba(37,8,71,0.04)] hover:border-[#C9B9DE] transition-colors"
                         >
                           <div>
-                            <div className="p-4 sm:p-5 bg-[#FAF8F4] border-b border-[#E7E4DC] flex items-start justify-between gap-3">
+                            <div className="p-4 sm:p-5 bg-[#FAF8FC] border-b border-[#ECE7F2] flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <div className="text-[11px] font-medium text-stone-500 truncate">
                                   {formatEntryDateTime(createdDate)} ·{' '}
                                   {order.orderType === 'customer_order'
-                                    ? `Customer · ${order.customerName || 'Custom'}`
+                                    ? `Order · ${order.customerName || 'Custom'}`
                                     : 'Regular Batch'}
                                 </div>
                                 <h3 className="mt-1 text-xl font-display font-bold text-stone-900 flex items-center gap-2">
@@ -498,35 +668,41 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                                     ? 'text-emerald-700'
                                     : order.status === 'in_progress'
                                       ? 'text-amber-700'
-                                      : 'text-stone-700'
+                                      : 'text-[#2B0854]'
                                 }`}
                               >
                                 {order.status === 'completed'
                                   ? 'Completed'
                                   : order.status === 'in_progress'
-                                    ? 'Cooking Now'
+                                    ? 'Cooking'
                                     : 'Assigned'}
                               </span>
                             </div>
 
-                            <div className="px-4 sm:px-5 py-4 grid grid-cols-2 divide-x divide-[#ECE9E1] text-xs">
+                            <div className="px-4 sm:px-5 py-4 grid grid-cols-2 divide-x divide-[#ECE7F2] text-xs">
                               <div className="pr-3">
-                                <div className="text-stone-500">Target Output</div>
-                                <div className="mt-1 font-mono tabular-nums text-lg font-bold text-stone-900">
-                                  {order.targetKg} kg
+                                <div className="text-stone-500">Batch Size</div>
+                                <div className="mt-1 font-display font-bold text-xl text-[#2B0854] font-mono tabular-nums">
+                                  {formatKata(targetKataVal)}
+                                </div>
+                                <div className="mt-0.5 text-[11px] font-mono text-stone-500">
+                                  {order.targetKg} kg besan
                                 </div>
                               </div>
                               <div className="pl-3">
-                                <div className="text-stone-500">Actual Made</div>
-                                <div className="mt-1 font-mono tabular-nums text-lg font-bold text-emerald-700">
-                                  {order.producedKg > 0 ? `${order.producedKg} kg` : 'Pending'}
+                                <div className="text-stone-500">Done Kata</div>
+                                <div className="mt-1 font-display font-bold text-xl text-emerald-700 font-mono tabular-nums">
+                                  {producedKataVal > 0 ? formatKata(producedKataVal) : 'Pending'}
+                                </div>
+                                <div className="mt-0.5 text-[11px] font-mono text-stone-500">
+                                  {producedKataVal > 0 ? `${order.producedKg} kg besan` : 'Not logged'}
                                 </div>
                               </div>
                             </div>
 
                             {order.producedKg > 0 && order.targetKg > 0 && (
                               <div className="px-4 sm:px-5 pb-3">
-                                <div className="h-1.5 w-full bg-[#EFECE4] rounded-full overflow-hidden">
+                                <div className="h-1.5 w-full bg-[#EFEAF5] rounded-full overflow-hidden">
                                   <div
                                     style={{
                                       width: `${Math.min(100, Math.round((order.producedKg / order.targetKg) * 100))}%`,
@@ -547,7 +723,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
 
                             {order.rawMaterialsUsed.length > 0 && (
                               <div className="px-4 sm:px-5 pb-4 text-[11px] font-mono text-stone-500">
-                                Kacho Mall:{' '}
+                                Used:{' '}
                                 {order.rawMaterialsUsed
                                   .map((u) => `${u.materialName} (${u.quantity}${u.unit})`)
                                   .join(', ')}
@@ -555,13 +731,13 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                             )}
                           </div>
 
-                          <div className="px-4 sm:px-5 py-3.5 bg-[#FAF9F6] border-t border-[#ECE9E1] flex items-center justify-between gap-2">
+                          <div className="px-4 sm:px-5 py-3 bg-[#FAF8FC] border-t border-[#ECE7F2] flex items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2 flex-1">
                               {canEdit && order.status === 'assigned' && (
                                 <button
                                   type="button"
                                   onClick={() => handleStart(order)}
-                                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD8CE] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
+                                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD4E6] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
                                 >
                                   <Play className="w-3.5 h-3.5" />
                                   Start
@@ -572,7 +748,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => openActionModal(order, 'update')}
-                                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD8CE] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
+                                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-800 bg-white border border-[#DCD4E6] rounded-xl hover:bg-stone-50 whitespace-nowrap shrink-0"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                     Update
@@ -587,16 +763,28 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                                   </button>
                                 </>
                               )}
+                              {order.status === 'completed' && (
+                                <div className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1.5 py-2">
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  Done
+                                </div>
+                              )}
                             </div>
                             {permissions.productionDelete && (
                               <button
                                 type="button"
-                                onClick={() => deleteProductionOrder(bizId, order.id)}
-                                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-red-700 rounded-xl hover:bg-red-50 shrink-0"
-                                title="Delete batch"
+                                onClick={() => handleSingleDelete(order.id)}
+                                onBlur={() => setConfirmDeleteId(null)}
+                                className={`min-h-[44px] px-2.5 flex items-center justify-center gap-1 rounded-xl shrink-0 text-xs font-semibold transition-colors ${
+                                  isConfirming
+                                    ? 'bg-red-700 text-white'
+                                    : 'min-w-[44px] text-stone-400 hover:text-red-700 hover:bg-red-50'
+                                }`}
+                                title={isConfirming ? 'Tap again to delete' : 'Delete batch'}
                                 aria-label="Delete batch"
                               >
                                 <Trash2 className="w-4 h-4" />
+                                {isConfirming && <span>Sure?</span>}
                               </button>
                             )}
                           </div>
@@ -610,29 +798,28 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
           })}
         </div>
       ) : (
-        <div className="bg-white border border-[#E7E4DC] rounded-2xl overflow-hidden">
+        <div className="bg-white border border-[#E6DFEF] rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E7E4DC] bg-[#FAF9F6] text-xs font-medium text-stone-500">
-                  <th className="py-3 px-4">Date &amp; Namkeen Item</th>
-                  <th className="py-3 px-3">Order Type</th>
-                  <th className="py-3 px-3 text-right">Target (kg)</th>
-                  <th className="py-3 px-3 text-right">Produced (kg)</th>
+                <tr className="border-b border-[#E6DFEF] bg-[#FAF8FC] text-xs font-medium text-stone-500">
+                  <th className="py-3 px-4">Date &amp; Item</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className="py-3 px-3 text-right">Batch Kata</th>
+                  <th className="py-3 px-3 text-right">Besan Used</th>
+                  <th className="py-3 px-3 text-right">Done Kata</th>
                   <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Instructions</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#ECE9E1] text-sm">
+              <tbody className="divide-y divide-[#ECE7F2] text-sm">
                 {dateGroups.map((group, idx) => {
                   const expanded = isDateExpanded(group.dateKey, idx);
                   return (
                     <React.Fragment key={group.dateKey}>
-                      {/* One-Row Date Summary */}
                       <tr
                         onClick={() => toggleDateExpanded(group.dateKey, expanded)}
-                        className="bg-[#FAF8F4] hover:bg-[#F4F0E8] cursor-pointer transition-colors"
+                        className="bg-[#FAF8FC] hover:bg-[#F3EEF9] cursor-pointer transition-colors"
                       >
                         <td className="py-3 px-4 font-display font-bold text-stone-900">
                           <div className="flex items-center gap-2">
@@ -641,36 +828,38 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                             ) : (
                               <ChevronRight className="w-4 h-4 text-stone-500 shrink-0" />
                             )}
-                            <Calendar className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                            <Calendar className="w-3.5 h-3.5 text-[#2B0854] shrink-0" />
                             <span className="text-xs sm:text-sm">{group.label}</span>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-xs font-mono font-semibold text-stone-800">
-                          Total: {group.items.length}{' '}
-                          {group.items.length === 1 ? 'entry' : 'entries'}
+                          {group.items.length} {group.items.length === 1 ? 'entry' : 'entries'}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs font-bold text-stone-900">
-                          {group.totalTargetKg} kg
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs font-bold text-[#2B0854]">
+                          {formatKata(group.totalTargetKata)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-stone-600">
+                          {group.totalBesanKg} kg
                         </td>
                         <td className="py-3 px-3 text-right font-mono tabular-nums text-xs font-bold text-emerald-700">
-                          {group.totalProducedKg} kg
+                          {formatKata(group.totalProducedKata)}
                         </td>
-                        <td className="py-3 px-3 text-xs text-stone-600" colSpan={2}>
-                          {group.completedCount}/{group.items.length} completed
+                        <td className="py-3 px-3 text-xs text-stone-600">
+                          {group.completedCount}/{group.items.length} done
                         </td>
-                        <td className="py-3 px-4 text-right text-xs font-semibold text-amber-700">
+                        <td className="py-3 px-4 text-right text-xs font-semibold text-[#2B0854]">
                           {expanded ? 'Hide' : 'View'}
                         </td>
                       </tr>
 
-                      {/* Individual Date Entries */}
                       {expanded &&
                         group.items.map(({ order, createdDate }) => {
                           const canEdit =
                             permissions.productionWrite &&
                             (isOwner || order.status !== 'completed');
+                          const isConfirming = confirmDeleteId === order.id;
                           return (
-                            <tr key={order.id} className="hover:bg-[#FAF9F6]">
+                            <tr key={order.id} className="hover:bg-[#FAF8FC]">
                               <td className="py-3 pl-9 pr-4">
                                 <div className="font-semibold text-stone-900">
                                   {order.productName}
@@ -681,26 +870,26 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                               </td>
                               <td className="py-3 px-3 text-xs text-stone-600">
                                 {order.orderType === 'customer_order'
-                                  ? `Customer: ${order.customerName || 'Custom'}`
-                                  : 'Regular Stock'}
+                                  ? `Order: ${order.customerName || 'Custom'}`
+                                  : 'Regular'}
                               </td>
-                              <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
-                                {order.targetKg} kg
+                              <td className="py-3 px-3 text-right font-mono tabular-nums font-bold text-[#2B0854]">
+                                {formatBesanKata(order.targetKg)}
                               </td>
-                              <td className="py-3 px-3 text-right font-mono tabular-nums text-stone-700">
-                                {order.producedKg > 0 ? `${order.producedKg} kg` : '—'}
+                              <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-stone-600">
+                                {order.producedKg > 0 ? order.producedKg : order.targetKg} kg
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700 font-semibold">
+                                {order.producedKg > 0 ? formatBesanKata(order.producedKg) : '—'}
                               </td>
                               <td className="py-3 px-3 text-xs font-semibold">
                                 {order.status === 'completed' ? (
-                                  <span className="text-emerald-700">Completed</span>
+                                  <span className="text-emerald-700">Done</span>
                                 ) : order.status === 'in_progress' ? (
-                                  <span className="text-amber-700">In Progress</span>
+                                  <span className="text-amber-700">Cooking</span>
                                 ) : (
                                   <span className="text-stone-700">Assigned</span>
                                 )}
-                              </td>
-                              <td className="py-3 px-3 text-xs text-stone-600 max-w-xs">
-                                {order.notes || '—'}
                               </td>
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex items-center gap-1.5">
@@ -708,37 +897,34 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleStart(order)}
-                                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6]"
+                                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD4E6] rounded-lg hover:bg-[#FAF8FC]"
                                     >
                                       Start
                                     </button>
                                   )}
                                   {canEdit && order.status !== 'completed' && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => openActionModal(order, 'update')}
-                                        className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#DCD8CE] rounded-lg hover:bg-[#FAF9F6]"
-                                      >
-                                        Update
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => openActionModal(order, 'complete')}
-                                        className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-emerald-700 text-white rounded-lg hover:bg-emerald-800"
-                                      >
-                                        Complete
-                                      </button>
-                                    </>
+                                    <button
+                                      type="button"
+                                      onClick={() => openActionModal(order, 'complete')}
+                                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-emerald-700 text-white rounded-lg hover:bg-emerald-800"
+                                    >
+                                      Complete
+                                    </button>
                                   )}
                                   {permissions.productionDelete && (
                                     <button
                                       type="button"
-                                      onClick={() => deleteProductionOrder(bizId, order.id)}
-                                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-stone-400 hover:text-red-700 rounded-lg hover:bg-red-50"
+                                      onClick={() => handleSingleDelete(order.id)}
+                                      onBlur={() => setConfirmDeleteId(null)}
+                                      className={`min-h-[38px] px-2.5 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold ${
+                                        isConfirming
+                                          ? 'bg-red-700 text-white'
+                                          : 'min-w-[38px] text-stone-400 hover:text-red-700 hover:bg-red-50'
+                                      }`}
                                       aria-label="Delete batch"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
+                                      {isConfirming && 'Sure?'}
                                     </button>
                                   )}
                                 </div>
@@ -755,12 +941,13 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
         </div>
       )}
 
+      {/* Modal: Assign New Kata Batch */}
       <BottomSheetModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         maxWidthClass="max-w-md"
-        title={isOwner ? 'Assign Production Order' : 'Add Production Task'}
-        subtitle="Set the namkeen item, batch target weight, and cooking instructions."
+        title={isOwner ? 'Assign Production Batch (Kata)' : 'Add Production Task (Kata)'}
+        subtitle={`1 Kato = ${KG_PER_KATA} kg besan · 0.5 Kato = 10 kg besan`}
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
@@ -768,63 +955,100 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
             <select
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
-              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD4E6] rounded-xl bg-white"
             >
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {isOwner ? `${p.name} (Loose: ${p.looseStockKg} kg)` : p.name}
+                  {p.name}
                 </option>
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-stone-700">Target Weight (kg)</label>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-700 mb-1.5">
+              Select Kata (1 Kato = 20 kg Besan)
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {KATA_PRESETS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setTargetKata(String(k))}
+                  className={`min-h-[46px] px-2 py-2 rounded-xl border text-center transition-colors ${
+                    Number(targetKata) === k
+                      ? 'bg-[#2B0854] text-white border-[#2B0854]'
+                      : 'bg-[#FAF8FC] text-stone-800 border-[#DCD4E6] hover:border-[#2B0854]'
+                  }`}
+                >
+                  <div className="text-xs font-bold font-mono">{formatKata(k)}</div>
+                  <div
+                    className={`text-[10px] font-mono ${
+                      Number(targetKata) === k ? 'text-[#F5D042]' : 'text-stone-500'
+                    }`}
+                  >
+                    {kataToBesanKg(k)} kg besan
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-700">Custom Kata</label>
+            <div className="mt-1 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setTargetKata(String(Math.max(0.5, Number(((Number(targetKata) || 1) - 0.5).toFixed(2)))))
+                }
+                className="min-h-[44px] min-w-[52px] px-3 text-xs font-mono font-bold bg-[#FAF8FC] border border-[#DCD4E6] rounded-xl text-stone-800"
+              >
+                -0.5
+              </button>
               <input
                 type="number"
-                min="1"
-                step="0.5"
+                min="0.25"
+                step="0.25"
                 required
-                value={targetKg}
-                onChange={(e) => setTargetKg(e.target.value)}
-                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm font-mono font-bold border border-[#DCD8CE] rounded-xl"
+                value={targetKata}
+                onChange={(e) => setTargetKata(e.target.value)}
+                className="flex-1 min-h-[44px] px-3 py-2 text-center text-base font-mono font-bold border border-[#DCD4E6] rounded-xl"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-stone-700">Order Source</label>
-              <select
-                value={orderType}
-                onChange={(e) => setOrderType(e.target.value as 'regular' | 'customer_order')}
-                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
-              >
-                <option value="regular">Regular Production</option>
-                <option value="customer_order">Customer Ordered</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[10, 25, 30, 50, 100].map((kg) => (
               <button
-                key={kg}
                 type="button"
-                onClick={() => setTargetKg(String(kg))}
-                className={`min-h-[38px] px-3 py-1 text-xs font-mono font-semibold rounded-xl border transition-colors ${
-                  Number(targetKg) === kg
-                    ? 'bg-[#181614] text-white border-[#181614]'
-                    : 'bg-[#FAF9F6] text-stone-700 border-[#DCD8CE]'
-                }`}
+                onClick={() =>
+                  setTargetKata(String(Number(((Number(targetKata) || 0) + 0.5).toFixed(2))))
+                }
+                className="min-h-[44px] min-w-[52px] px-3 text-xs font-mono font-bold bg-[#FAF8FC] border border-[#DCD4E6] rounded-xl text-stone-800"
               >
-                {kg} kg
+                +0.5
               </button>
-            ))}
+            </div>
+            <div className="mt-1.5 text-xs font-mono font-semibold text-[#2B0854]">
+              = {formatKata(parsedTargetKata)} uses {kataToBesanKg(parsedTargetKata)} kg besan
+            </div>
           </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-700">Order Type</label>
+            <select
+              value={orderType}
+              onChange={(e) => setOrderType(e.target.value as 'regular' | 'customer_order')}
+              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD4E6] rounded-xl bg-white"
+            >
+              <option value="regular">Regular Production</option>
+              <option value="customer_order">Customer Ordered</option>
+            </select>
+          </div>
+
           {orderType === 'customer_order' && customers.length > 0 && (
             <div>
               <label className="block text-xs font-medium text-stone-700">Select Customer</label>
               <select
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
-                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl bg-white"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD4E6] rounded-xl bg-white"
               >
                 <option value="">-- Choose Customer --</option>
                 {customers.map((c) => (
@@ -835,6 +1059,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               </select>
             </div>
           )}
+
           <div>
             <label className="block text-xs font-medium text-stone-700">Batch Instructions</label>
             <input
@@ -842,44 +1067,42 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Spice level, frying notes, priority..."
-              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+              className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD4E6] rounded-xl"
             />
           </div>
+
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E6DFEF] rounded-xl"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#181614] text-white rounded-xl hover:bg-stone-800"
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-amber-700"
             >
-              {saving ? 'Saving...' : 'Save Production Task'}
+              {saving ? 'Saving...' : 'Save Kata Batch'}
             </button>
           </div>
         </form>
       </BottomSheetModal>
 
+      {/* Modal: Update or Complete Kata Batch */}
       <BottomSheetModal
         open={Boolean(actionOrder)}
         onClose={() => setActionOrder(null)}
         maxWidthClass="max-w-lg"
         title={
           actionOrder
-            ? `${actionMode === 'complete' ? 'Complete Production' : 'Update Progress'} · ${actionOrder.productName}`
+            ? `${actionMode === 'complete' ? 'Complete Batch' : 'Update Progress'} · ${actionOrder.productName}`
             : ''
         }
         subtitle={
           actionOrder
-            ? `Target: ${actionOrder.targetKg} kg. ${
-                actionMode === 'complete'
-                  ? 'Completing adds produced weight to Loose Bulk Stock and deducts raw materials used.'
-                  : 'Save partial kg made, kacho mall used so far, and notes without closing the batch.'
-              }`
+            ? `Assigned: ${formatBesanKata(actionOrder.targetKg)} (${actionOrder.targetKg} kg besan).`
             : ''
         }
       >
@@ -887,51 +1110,56 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
           <form onSubmit={handleActionSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-stone-700">
-                {actionMode === 'complete'
-                  ? 'Actual Produced Weight (kg)'
-                  : 'Produced Weight So Far (kg)'}
+                {actionMode === 'complete' ? 'Actual Kata Made' : 'Kata Made So Far'}
               </label>
               <div className="mt-1.5 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() =>
-                    setProducedKg(String(Math.max(0, (Number(producedKg) || 0) - 5)))
+                    updateProducedKataWithBesan(
+                      String(Math.max(0, Number(((Number(producedKata) || 0) - 0.5).toFixed(2)))),
+                    )
                   }
-                  className="min-h-[44px] min-w-[52px] px-3 text-xs font-mono font-bold bg-[#FAF9F6] border border-[#DCD8CE] rounded-xl text-stone-800"
+                  className="min-h-[44px] min-w-[52px] px-3 text-xs font-mono font-bold bg-[#FAF8FC] border border-[#DCD4E6] rounded-xl text-stone-800"
                 >
-                  -5
+                  -0.5
                 </button>
                 <input
                   type="number"
-                  min={actionMode === 'complete' ? '0.5' : '0'}
-                  step="0.5"
+                  min={actionMode === 'complete' ? '0.25' : '0'}
+                  step="0.25"
                   required
-                  value={producedKg}
-                  onChange={(e) => setProducedKg(e.target.value)}
-                  className="flex-1 min-h-[44px] px-3 py-2 text-center text-base font-mono font-bold border border-[#DCD8CE] rounded-xl"
+                  value={producedKata}
+                  onChange={(e) => updateProducedKataWithBesan(e.target.value)}
+                  className="flex-1 min-h-[44px] px-3 py-2 text-center text-base font-mono font-bold border border-[#DCD4E6] rounded-xl"
                 />
                 <button
                   type="button"
                   onClick={() =>
-                    setProducedKg(String((Number(producedKg) || 0) + 5))
+                    updateProducedKataWithBesan(
+                      String(Number(((Number(producedKata) || 0) + 0.5).toFixed(2))),
+                    )
                   }
-                  className="min-h-[44px] min-w-[52px] px-3 text-xs font-mono font-bold bg-[#FAF9F6] border border-[#DCD8CE] rounded-xl text-stone-800"
+                  className="min-h-[44px] min-w-[52px] px-3 text-xs font-mono font-bold bg-[#FAF8FC] border border-[#DCD4E6] rounded-xl text-stone-800"
                 >
-                  +5
+                  +0.5
                 </button>
                 <button
                   type="button"
-                  onClick={() => setProducedKg(String(actionOrder.targetKg))}
+                  onClick={() => updateProducedKataWithBesan(String(besanKgToKata(actionOrder.targetKg)))}
                   className="min-h-[44px] px-3 text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900 rounded-xl whitespace-nowrap shrink-0"
                 >
-                  Target
+                  Full
                 </button>
+              </div>
+              <div className="mt-1.5 text-xs font-mono font-semibold text-[#2B0854]">
+                {formatKata(parsedActionKata)} = {kataToBesanKg(parsedActionKata)} kg besan used
               </div>
             </div>
 
-            <div className="border-t border-[#ECE9E1] pt-3">
+            <div className="border-t border-[#ECE7F2] pt-3">
               <div className="text-xs font-semibold text-stone-700 mb-2">
-                Raw Materials Used (Kacho Mall)
+                Raw Materials Used (Besan auto-calculated from Kata)
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {rawMaterials
@@ -939,7 +1167,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                   .map((rm) => (
                     <div
                       key={rm.id}
-                      className="flex items-center justify-between gap-2 border border-[#E7E4DC] rounded-xl px-3 py-2 bg-[#FAF9F6]"
+                      className="flex items-center justify-between gap-2 border border-[#E6DFEF] rounded-xl px-3 py-2 bg-[#FAF8FC]"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-stone-800 truncate">{rm.name}</div>
@@ -956,7 +1184,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                         onChange={(e) =>
                           setUsedItems((prev) => ({ ...prev, [rm.id]: e.target.value }))
                         }
-                        className="w-20 min-h-[40px] px-2 py-1 text-right text-xs font-mono bg-white border border-[#DCD8CE] rounded-lg"
+                        className="w-20 min-h-[40px] px-2 py-1 text-right text-xs font-mono bg-white border border-[#DCD4E6] rounded-lg"
                       />
                     </div>
                   ))}
@@ -972,7 +1200,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                 value={completeNotes}
                 onChange={(e) => setCompleteNotes(e.target.value)}
                 placeholder="Optional note about batch..."
-                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD8CE] rounded-xl"
+                className="mt-1 w-full min-h-[44px] px-3 py-2 text-sm border border-[#DCD4E6] rounded-xl"
               />
             </div>
 
@@ -980,7 +1208,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActionOrder(null)}
-                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E7E4DC] rounded-xl"
+                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-600 border border-[#E6DFEF] rounded-xl"
               >
                 Cancel
               </button>
@@ -990,7 +1218,7 @@ export const ProductionView: React.FC<ProductionViewProps> = ({
                 className={`min-h-[44px] px-4 py-2 text-xs font-semibold text-white rounded-xl ${
                   actionMode === 'complete'
                     ? 'bg-emerald-700 hover:bg-emerald-800'
-                    : 'bg-[#181614] hover:bg-stone-800'
+                    : 'bg-[#2B0854] hover:bg-[#3A0E6E]'
                 }`}
               >
                 {saving

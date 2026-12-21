@@ -38,8 +38,8 @@ import {
   FeriLoadItem,
   FeriTrip,
   LedgerEntry,
+  MasterPackType,
   PACKING_MANAGER_PERMISSIONS,
-  PACK_TYPE_META,
   PRODUCTION_MANAGER_PERMISSIONS,
   PackingOrder,
   PermissionMap,
@@ -55,7 +55,9 @@ import {
   SaleLineItem,
   StockPackType,
   UserProfile,
-  getPackVariantKey,
+  getStockPackMeta,
+  resolvePackingOrderCountKey,
+  sanitizePackKeyId,
 } from '../types/business';
 import { isSupabaseMode } from './backendConfig';
 import { OperationType, auth, db, googleProvider, handleFirestoreError, testConnection } from './firebase';
@@ -71,9 +73,12 @@ import {
   deleteCustomerSb,
   deleteFeriTripSb,
   deleteInviteSb,
+  deleteMasterPackTypeSb,
   deletePackingOrderSb,
+  deletePackingOrdersBulkSb,
   deleteProductSb,
   deleteProductionOrderSb,
+  deleteProductionOrdersBulkSb,
   deleteRawMaterialSb,
   deleteRoleDefinitionSb,
   deleteSaleRecordSb,
@@ -85,6 +90,7 @@ import {
   removeBusinessMemberSb,
   recordSaleSb,
   saveCustomerSb,
+  saveMasterPackTypeSb,
   saveProductSb,
   saveRawMaterialSb,
   saveRoleDefinitionSb,
@@ -96,6 +102,7 @@ import {
   signOutSupabase,
   signUpWithEmailSupabase,
   subscribeSupabaseAuth,
+  subscribeSupabasePackTypes,
   subscribeSupabaseWorkspaceCollections,
   subscribeSupabaseWorkspaceMeta,
   subscribeSupabaseWorkspaceOwnerData,
@@ -1063,6 +1070,62 @@ export async function deleteProductionOrder(bizId: string, orderId: string): Pro
   }
 }
 
+export async function deleteProductionOrdersBulk(bizId: string, orderIds: string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+  if (isSupabaseMode()) return deleteProductionOrdersBulkSb(bizId, orderIds);
+  const batch = writeBatch(db);
+  for (const id of orderIds) {
+    batch.delete(doc(db, 'businesses', bizId, 'productionOrders', id));
+  }
+  await batch.commit();
+}
+
+// ---------------- Master Packet Types ----------------
+export function subscribeToPackTypes(
+  bizId: string,
+  onPackTypes: (items: MasterPackType[]) => void,
+): () => void {
+  if (isSupabaseMode()) {
+    return subscribeSupabasePackTypes(bizId, onPackTypes);
+  }
+  const key = `ms_namkeen_pack_types_${bizId}`;
+  const load = () => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      onPackTypes(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      onPackTypes([]);
+    }
+  };
+  load();
+  window.addEventListener('storage', load);
+  return () => window.removeEventListener('storage', load);
+}
+
+export async function saveMasterPackType(
+  bizId: string,
+  input: { id?: string; name: string; color: string },
+): Promise<MasterPackType> {
+  if (isSupabaseMode()) return saveMasterPackTypeSb(bizId, input);
+  const key = `ms_namkeen_pack_types_${bizId}`;
+  const id = input.id || `pt_${sanitizePackKeyId(input.name)}_${Math.random().toString(36).slice(2, 6)}`;
+  const item: MasterPackType = { id, name: input.name.trim(), color: input.color || '#D97706' };
+  const raw = window.localStorage.getItem(key);
+  const current: MasterPackType[] = raw ? JSON.parse(raw) : [];
+  const next = input.id ? current.map((p) => (p.id === input.id ? item : p)) : [...current, item];
+  window.localStorage.setItem(key, JSON.stringify(next));
+  return item;
+}
+
+export async function deleteMasterPackType(bizId: string, packTypeId: string): Promise<void> {
+  if (isSupabaseMode()) return deleteMasterPackTypeSb(bizId, packTypeId);
+  const key = `ms_namkeen_pack_types_${bizId}`;
+  const raw = window.localStorage.getItem(key);
+  const current: MasterPackType[] = raw ? JSON.parse(raw) : [];
+  window.localStorage.setItem(key, JSON.stringify(current.filter((p) => p.id !== packTypeId)));
+}
+
 // ---------------- Packing Orders ----------------
 export async function createPackingOrder(
   bizId: string,
@@ -1113,8 +1176,11 @@ export async function updatePackingOrderStatus(
     packedPackets: number;
     notes: string;
   },
+  packTypes: MasterPackType[] = [],
 ): Promise<void> {
-  if (isSupabaseMode()) return updatePackingOrderStatusSb(bizId, uid, order, product, updates);
+  if (isSupabaseMode()) {
+    return updatePackingOrderStatusSb(bizId, uid, order, product, updates, packTypes);
+  }
   try {
     const batch = writeBatch(db);
     const wasCompleted = order.status === 'completed';
@@ -1130,10 +1196,10 @@ export async function updatePackingOrderStatus(
 
     if (!wasCompleted && isNowCompleted && product && updates.packedPackets > 0) {
       const kgUsed = Number((updates.packedPackets * order.packSizeKg).toFixed(2));
-      const variantKey = getPackVariantKey(order.brandType, order.packSizeKg);
+      const variantKey = resolvePackingOrderCountKey(order, packTypes);
       const nextCounts = {
         ...product.packedCounts,
-        [variantKey]: product.packedCounts[variantKey] + Math.round(updates.packedPackets),
+        [variantKey]: (Number(product.packedCounts[variantKey]) || 0) + Math.round(updates.packedPackets),
       };
       batch.update(doc(db, 'businesses', bizId, 'products', product.id), {
         looseStockKg: Math.max(0, Number((product.looseStockKg - kgUsed).toFixed(2))),
@@ -1155,6 +1221,16 @@ export async function deletePackingOrder(bizId: string, orderId: string): Promis
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `businesses/${bizId}/packingOrders/${orderId}`);
   }
+}
+
+export async function deletePackingOrdersBulk(bizId: string, orderIds: string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+  if (isSupabaseMode()) return deletePackingOrdersBulkSb(bizId, orderIds);
+  const batch = writeBatch(db);
+  for (const id of orderIds) {
+    batch.delete(doc(db, 'businesses', bizId, 'packingOrders', id));
+  }
+  await batch.commit();
 }
 
 // ---------------- Customers & Custom Pricing ----------------
@@ -1230,8 +1306,10 @@ function applyStockChange(
   if (packType === 'loose_kg') {
     current.looseStockKg = Math.max(0, Number((current.looseStockKg + deltaQty).toFixed(2)));
   } else {
-    const key = PACK_TYPE_META[packType].countKey!;
-    current.packedCounts[key] = Math.max(0, Math.round(current.packedCounts[key] + deltaQty));
+    const meta = getStockPackMeta(packType);
+    const key = meta.countKey || packType;
+    const prevCount = Number(current.packedCounts[key]) || 0;
+    current.packedCounts[key] = Math.max(0, Math.round(prevCount + deltaQty));
   }
   productMap.set(product.id, current);
 }

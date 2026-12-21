@@ -11,8 +11,8 @@ import {
   FeriLoadItem,
   FeriTrip,
   LedgerEntry,
+  MasterPackType,
   PACKING_MANAGER_PERMISSIONS,
-  PACK_TYPE_META,
   PRODUCTION_MANAGER_PERMISSIONS,
   PackingOrder,
   PermissionMap,
@@ -28,7 +28,10 @@ import {
   SaleLineItem,
   StockPackType,
   UserProfile,
-  getPackVariantKey,
+  formatBesanKata,
+  getStockPackMeta,
+  resolvePackingOrderCountKey,
+  sanitizePackKeyId,
 } from '../types/business';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './backendConfig';
 import { getSupabaseClient } from './supabaseClient';
@@ -316,6 +319,120 @@ function mapLedgerEntry(r: Row): LedgerEntry {
     createdBy: r.created_by,
     createdAt: r.created_at,
   };
+}
+
+function mapMasterPackType(r: Row): MasterPackType {
+  return {
+    id: r.id,
+    name: r.name,
+    color: r.color || '#D97706',
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+// ---------------- Master Packet Types (with graceful local fallback) ----------------
+function getPackTypesStorageKey(bizId: string): string {
+  return `ms_namkeen_pack_types_${bizId}`;
+}
+
+function readLocalPackTypes(bizId: string): MasterPackType[] {
+  try {
+    const raw = window.localStorage.getItem(getPackTypesStorageKey(bizId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalPackTypes(bizId: string, items: MasterPackType[]) {
+  try {
+    window.localStorage.setItem(getPackTypesStorageKey(bizId), JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function isMissingPackTypesTableError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = (err.code || '').toUpperCase();
+  const msg = (err.message || '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    msg.includes('could not find the table') ||
+    (msg.includes('pack_types') && msg.includes('does not exist'))
+  );
+}
+
+export async function saveMasterPackTypeSb(
+  bizId: string,
+  input: { id?: string; name: string; color: string },
+): Promise<MasterPackType> {
+  const cleanName = input.name.trim();
+  if (!cleanName) throw new Error('Packet name is required.');
+  const cleanColor = input.color || '#D97706';
+  const id = input.id || `pt_${sanitizePackKeyId(cleanName)}_${Math.random().toString(36).slice(2, 6)}`;
+  const ts = nowIso();
+  const item: MasterPackType = { id, name: cleanName, color: cleanColor, createdAt: ts, updatedAt: ts };
+
+  const supabase = getSupabaseClient();
+  const { error } = input.id
+    ? await supabase
+        .from('pack_types')
+        .update({ name: cleanName, color: cleanColor, updated_at: ts })
+        .eq('id', input.id)
+        .eq('business_id', bizId)
+    : await supabase.from('pack_types').insert({
+        id,
+        business_id: bizId,
+        name: cleanName,
+        color: cleanColor,
+        created_at: ts,
+        updated_at: ts,
+      });
+
+  if (error) {
+    if (isMissingPackTypesTableError(error)) {
+      const current = readLocalPackTypes(bizId);
+      const next = input.id
+        ? current.map((p) => (p.id === input.id ? { ...p, name: cleanName, color: cleanColor, updatedAt: ts } : p))
+        : [...current, item];
+      writeLocalPackTypes(bizId, next);
+      emitTablesChanged(['pack_types']);
+      return item;
+    }
+    throwIfError(error, 'Save packet type');
+  }
+
+  // Keep local cache fresh as well
+  const current = readLocalPackTypes(bizId);
+  const next = input.id
+    ? current.map((p) => (p.id === input.id ? { ...p, name: cleanName, color: cleanColor, updatedAt: ts } : p))
+    : [...current.filter((p) => p.id !== id), item];
+  writeLocalPackTypes(bizId, next);
+
+  emitTablesChanged(['pack_types']);
+  return item;
+}
+
+export async function deleteMasterPackTypeSb(bizId: string, packTypeId: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from('pack_types')
+    .delete()
+    .eq('id', packTypeId)
+    .eq('business_id', bizId);
+
+  if (error && !isMissingPackTypesTableError(error)) {
+    throwIfError(error, 'Delete packet type');
+  }
+
+  const next = readLocalPackTypes(bizId).filter((p) => p.id !== packTypeId);
+  writeLocalPackTypes(bizId, next);
+  emitTablesChanged(['pack_types']);
 }
 
 // ---------------- Auth ----------------
@@ -1225,7 +1342,7 @@ export async function updateProductionOrderStatusSb(
           type: 'usage',
           quantity: used.quantity,
           unit: rm.unit,
-          note: `Used in ${order.productName} production (${updates.producedKg} kg)`,
+          note: `Used in ${order.productName} production (${formatBesanKata(updates.producedKg)} / ${updates.producedKg} kg besan)`,
           recorded_by: uid,
           created_at: ts,
         });
@@ -1245,6 +1362,18 @@ export async function deleteProductionOrderSb(bizId: string, orderId: string): P
     .eq('id', orderId)
     .eq('business_id', bizId);
   throwIfError(error, 'Delete production order');
+  emitTablesChanged(['production_orders']);
+}
+
+export async function deleteProductionOrdersBulkSb(bizId: string, orderIds: string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from('production_orders')
+    .delete()
+    .in('id', orderIds)
+    .eq('business_id', bizId);
+  throwIfError(error, 'Delete old production orders');
   emitTablesChanged(['production_orders']);
 }
 
@@ -1299,6 +1428,7 @@ export async function updatePackingOrderStatusSb(
     packedPackets: number;
     notes: string;
   },
+  packTypes: MasterPackType[] = [],
 ): Promise<void> {
   const supabase = getSupabaseClient();
   const ts = nowIso();
@@ -1320,10 +1450,10 @@ export async function updatePackingOrderStatusSb(
 
   if (!wasCompleted && isNowCompleted && product && updates.packedPackets > 0) {
     const kgUsed = Number((updates.packedPackets * order.packSizeKg).toFixed(2));
-    const variantKey = getPackVariantKey(order.brandType, order.packSizeKg);
+    const variantKey = resolvePackingOrderCountKey(order, packTypes);
     const nextCounts = {
       ...product.packedCounts,
-      [variantKey]: product.packedCounts[variantKey] + Math.round(updates.packedPackets),
+      [variantKey]: (Number(product.packedCounts[variantKey]) || 0) + Math.round(updates.packedPackets),
     };
     const { error: prodErr } = await supabase
       .from('products')
@@ -1348,6 +1478,18 @@ export async function deletePackingOrderSb(bizId: string, orderId: string): Prom
     .eq('id', orderId)
     .eq('business_id', bizId);
   throwIfError(error, 'Delete packing order');
+  emitTablesChanged(['packing_orders']);
+}
+
+export async function deletePackingOrdersBulkSb(bizId: string, orderIds: string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from('packing_orders')
+    .delete()
+    .in('id', orderIds)
+    .eq('business_id', bizId);
+  throwIfError(error, 'Delete old packing orders');
   emitTablesChanged(['packing_orders']);
 }
 
@@ -1429,8 +1571,10 @@ function applyStockChange(
   if (packType === 'loose_kg') {
     current.looseStockKg = Math.max(0, Number((current.looseStockKg + deltaQty).toFixed(2)));
   } else {
-    const key = PACK_TYPE_META[packType].countKey!;
-    current.packedCounts[key] = Math.max(0, Math.round(current.packedCounts[key] + deltaQty));
+    const meta = getStockPackMeta(packType);
+    const key = meta.countKey || packType;
+    const prevCount = Number(current.packedCounts[key]) || 0;
+    current.packedCounts[key] = Math.max(0, Math.round(prevCount + deltaQty));
   }
   productMap.set(product.id, current);
 }
@@ -2526,5 +2670,70 @@ export function subscribeSupabaseWorkspaceCollections(
 
   return () => {
     unsubs.forEach((fn) => fn());
+  };
+}
+
+export function subscribeSupabasePackTypes(
+  bizId: string,
+  onPackTypes: (items: MasterPackType[]) => void,
+): () => void {
+  const supabase = getSupabaseClient();
+  let disposed = false;
+
+  const fetchPackTypes = async () => {
+    const { data, error } = await supabase
+      .from('pack_types')
+      .select('*')
+      .eq('business_id', bizId)
+      .order('created_at', { ascending: true })
+      .limit(60);
+
+    if (error) {
+      if (isMissingPackTypesTableError(error)) {
+        return readLocalPackTypes(bizId);
+      }
+      throw error;
+    }
+
+    const mapped = (data || []).map(mapMasterPackType);
+    writeLocalPackTypes(bizId, mapped);
+    return mapped;
+  };
+
+  const runFetch = () => {
+    fetchPackTypes()
+      .then((res) => {
+        if (!disposed) onPackTypes(res);
+      })
+      .catch(() => {
+        if (!disposed) onPackTypes(readLocalPackTypes(bizId));
+      });
+  };
+
+  // Emit cached immediately for instant render
+  const cached = readLocalPackTypes(bizId);
+  if (cached.length > 0) onPackTypes(cached);
+
+  runFetch();
+  const unregLocal = registerTableListener('pack_types', runFetch);
+
+  const channel = supabase
+    .channel(`rt_pack_types_${bizId}_${Math.random().toString(36).slice(2, 7)}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'pack_types',
+        filter: `business_id=eq.${bizId}`,
+      },
+      () => runFetch(),
+    )
+    .subscribe();
+
+  return () => {
+    disposed = true;
+    unregLocal();
+    supabase.removeChannel(channel);
   };
 }

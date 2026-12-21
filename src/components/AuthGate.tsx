@@ -148,7 +148,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           <div className="lg:col-span-6 xl:col-span-7 bg-gradient-to-br from-[#2B0854] via-[#220644] to-[#16032E] text-[#FBF9FD] p-6 sm:p-10 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-3.5">
-                <BrandLogo size="lg" />
+                <BrandLogo variant="bare" size="lg" />
                 <div>
                   <span className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-white block leading-none">
                     MS Namkeen

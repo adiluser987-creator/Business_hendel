@@ -10,6 +10,7 @@ import {
   PackageCheck,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Truck,
   Wheat,
   X,
@@ -19,6 +20,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { CustomersLedgerView } from './components/CustomersLedgerView';
 import { DashboardOverview } from './components/DashboardOverview';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FeriView } from './components/FeriView';
 import { InventoryView } from './components/InventoryView';
 import { PackingView } from './components/PackingView';
 import { PaymentsDueView } from './components/PaymentsDueView';
@@ -26,7 +28,7 @@ import { ProductionView } from './components/ProductionView';
 import { RawMaterialsView } from './components/RawMaterialsView';
 import { RoleManagementView } from './components/RoleManagementView';
 import { RolesAndSettingsView } from './components/RolesAndSettingsView';
-import { SalesAndFeriView } from './components/SalesAndFeriView';
+import { SellingView } from './components/SellingView';
 import {
   acceptInvite,
   ensureUserProfile,
@@ -35,6 +37,7 @@ import {
   findPendingInvites,
   signOutAccount,
   subscribeToAuth,
+  subscribeToPackTypes,
   subscribeToWorkspaceCollections,
   subscribeToWorkspaceMeta,
   subscribeToWorkspaceOwnerData,
@@ -51,6 +54,7 @@ import {
   EMPTY_CUSTOM_PERMISSIONS,
   FeriTrip,
   LedgerEntry,
+  MasterPackType,
   PackingOrder,
   PermissionMap,
   Product,
@@ -83,6 +87,7 @@ function AppShell() {
   const [feriTrips, setFeriTrips] = useState<FeriTrip[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
+  const [packTypes, setPackTypes] = useState<MasterPackType[]>([]);
 
   const [section, setSection] = useState<AppSection>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -96,6 +101,7 @@ function AppShell() {
         setActiveBusinessId('');
         setBusiness(null);
         setMyMember(null);
+        setPackTypes([]);
         setMetaResolved({ biz: false, member: false });
         setAuthReady(true);
         return;
@@ -216,6 +222,14 @@ function AppShell() {
     });
   }, [authReady, user, activeBusinessId, myMember, actualIsOwner, actualPerms]);
 
+  useEffect(() => {
+    if (!authReady || !user || !activeBusinessId || !myMember) {
+      setPackTypes([]);
+      return;
+    }
+    return subscribeToPackTypes(activeBusinessId, setPackTypes);
+  }, [authReady, user, activeBusinessId, myMember]);
+
   const pendingProdCount = productionOrders.filter((o) => o.status !== 'completed').length;
   const pendingPackCount = packingOrders.filter((o) => o.status !== 'completed').length;
   const lowRawCount = rawMaterials.filter((m) => m.currentStock <= m.minThreshold).length;
@@ -281,11 +295,17 @@ function AppShell() {
         visible: effectiveIsOwner || effectivePerms.packingView,
       },
       {
+        id: 'selling',
+        label: 'Selling & Billing',
+        icon: <ShoppingBag className="w-4 h-4" />,
+        visible: effectiveIsOwner || effectivePerms.salesView,
+      },
+      {
         id: 'sales_feri',
-        label: 'Feri & Selling',
+        label: 'Feri Routes',
         icon: <Truck className="w-4 h-4" />,
         count: activeFeriCount > 0 ? activeFeriCount : undefined,
-        visible: effectiveIsOwner || effectivePerms.feriView || effectivePerms.salesView,
+        visible: effectiveIsOwner || effectivePerms.feriView,
       },
       {
         id: 'customers_ledger',
@@ -427,7 +447,7 @@ function AppShell() {
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] bg-gradient-to-b from-[#2B0854] via-[#220644] to-[#170330] text-[#F7F3FC] border-r border-purple-950/80">
         <div className="h-16 px-5 flex items-center border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
-            <BrandLogo size="sm" />
+            <BrandLogo variant="bare" size="sm" />
             <div className="min-w-0">
               <span className="font-display font-bold text-base text-white truncate tracking-tight block leading-tight">
                 {business.name}
@@ -501,7 +521,7 @@ function AppShell() {
           <aside className="relative w-72 max-w-[82vw] bg-gradient-to-b from-[#2B0854] via-[#220644] to-[#170330] text-[#F7F3FC] h-full flex flex-col z-10 shadow-2xl">
             <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
               <div className="flex items-center gap-2.5 min-w-0">
-                <BrandLogo size="sm" />
+                <BrandLogo variant="bare" size="sm" />
                 <span className="font-display font-bold text-sm text-white truncate">
                   {business.name}
                 </span>
@@ -590,6 +610,18 @@ function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {(effectiveIsOwner || effectivePerms.salesWrite) && section !== 'selling' && (
+              <button
+                type="button"
+                onClick={() => setSection('selling')}
+                className="min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                title="Quick Sell & WhatsApp Bill"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span>Sell</span>
+              </button>
+            )}
+
             {actualIsOwner && roles.length > 0 && (
               <div className="flex items-center gap-2">
                 <label className="hidden sm:inline text-xs text-stone-500">
@@ -645,6 +677,7 @@ function AppShell() {
               feriTrips={feriTrips}
               customers={customers}
               sales={sales}
+              packTypes={packTypes}
               onNavigate={setSection}
             />
           )}
@@ -654,6 +687,7 @@ function AppShell() {
               bizId={business.id}
               permissions={effectivePerms}
               products={products}
+              packTypes={packTypes}
             />
           )}
 
@@ -688,18 +722,33 @@ function AppShell() {
               permissions={effectivePerms}
               products={products}
               orders={packingOrders}
+              packTypes={packTypes}
+            />
+          )}
+
+          {section === 'selling' && (
+            <SellingView
+              bizId={business.id}
+              uid={user.uid}
+              businessName={business.name}
+              permissions={effectivePerms}
+              products={products}
+              customers={customers}
+              sales={sales}
+              packTypes={packTypes}
             />
           )}
 
           {section === 'sales_feri' && (
-            <SalesAndFeriView
+            <FeriView
               bizId={business.id}
               uid={user.uid}
+              businessName={business.name}
               permissions={effectivePerms}
               products={products}
               customers={customers}
               feriTrips={feriTrips}
-              sales={sales}
+              packTypes={packTypes}
             />
           )}
 
@@ -766,8 +815,9 @@ function AppShell() {
                   overview: 'Home',
                   inventory: 'Stock',
                   raw_materials: 'Kacho',
-                  production: 'Cooking',
+                  production: 'Kata',
                   packing: 'Packing',
+                  selling: 'Sell',
                   sales_feri: 'Feri',
                   customers_ledger: 'Khata',
                   payments_due: 'Dues',

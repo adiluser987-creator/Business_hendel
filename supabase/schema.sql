@@ -242,6 +242,17 @@ create table if not exists public.ledger_entries (
 );
 create index if not exists idx_ledger_entries_biz on public.ledger_entries(business_id, created_at desc);
 
+-- 15. Master Packet Types (Owner-defined pouch name & color)
+create table if not exists public.pack_types (
+  id text primary key,
+  business_id text not null references public.businesses(id) on delete cascade,
+  name text not null,
+  color text not null default '#D97706',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_pack_types_biz on public.pack_types(business_id);
+
 -- ============================================================================
 -- Helper Functions for Row Level Security (RBAC)
 -- ============================================================================
@@ -379,6 +390,7 @@ alter table public.customers enable row level security;
 alter table public.feri_trips enable row level security;
 alter table public.sales enable row level security;
 alter table public.ledger_entries enable row level security;
+alter table public.pack_types enable row level security;
 
 -- user_profiles
 drop policy if exists "user_profiles_self" on public.user_profiles;
@@ -662,6 +674,37 @@ drop policy if exists "ledger_delete" on public.ledger_entries;
 create policy "ledger_delete" on public.ledger_entries
   for delete using (public.has_biz_perm(business_id, 'paymentsDelete'));
 
+-- pack_types
+drop policy if exists "pack_types_select" on public.pack_types;
+create policy "pack_types_select" on public.pack_types
+  for select using (
+    public.has_biz_perm(business_id, 'packingView')
+    or public.has_biz_perm(business_id, 'inventoryView')
+    or public.has_biz_perm(business_id, 'salesView')
+    or public.has_biz_perm(business_id, 'feriView')
+  );
+
+drop policy if exists "pack_types_insert" on public.pack_types;
+create policy "pack_types_insert" on public.pack_types
+  for insert with check (
+    public.has_biz_perm(business_id, 'packingWrite')
+    or public.has_biz_perm(business_id, 'inventoryWrite')
+  );
+
+drop policy if exists "pack_types_update" on public.pack_types;
+create policy "pack_types_update" on public.pack_types
+  for update using (
+    public.has_biz_perm(business_id, 'packingWrite')
+    or public.has_biz_perm(business_id, 'inventoryWrite')
+  );
+
+drop policy if exists "pack_types_delete" on public.pack_types;
+create policy "pack_types_delete" on public.pack_types
+  for delete using (
+    public.has_biz_perm(business_id, 'packingDelete')
+    or public.has_biz_perm(business_id, 'inventoryDelete')
+  );
+
 -- ============================================================================
 -- Enable Supabase Realtime for Live Multi-Device Sync
 -- ============================================================================
@@ -681,7 +724,8 @@ declare
     'customers',
     'feri_trips',
     'sales',
-    'ledger_entries'
+    'ledger_entries',
+    'pack_types'
   ];
 begin
   foreach tbl in array tables loop

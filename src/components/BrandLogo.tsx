@@ -1,33 +1,71 @@
 import React, { useState } from 'react';
 
 interface BrandLogoProps {
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  variant?: 'boxed' | 'bare';
   className?: string;
 }
 
-const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'w-9 h-9 rounded-xl',
-  md: 'w-11 h-11 rounded-xl',
-  lg: 'w-20 h-14 sm:w-24 sm:h-16 rounded-2xl',
+const BOXED_SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
+  xs: 'w-8 h-8 rounded-lg p-1',
+  sm: 'w-10 h-10 rounded-xl p-1',
+  md: 'w-12 h-12 rounded-xl p-1.5',
+  lg: 'w-20 h-16 sm:w-24 sm:h-16 rounded-2xl p-2',
+  xl: 'w-28 h-20 rounded-2xl p-2.5',
 };
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', className = '' }) => {
+const BARE_SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
+  xs: 'h-7 w-auto',
+  sm: 'h-9 w-auto',
+  md: 'h-11 w-auto',
+  lg: 'h-14 sm:h-16 w-auto',
+  xl: 'h-20 w-auto',
+};
+
+export const MS_LOGO_SRC = '/assets/aistudio/LS20261221194913_8c9984b8.png';
+
+export const BrandLogo: React.FC<BrandLogoProps> = ({
+  size = 'md',
+  variant = 'boxed',
+  className = '',
+}) => {
   const [imgError, setImgError] = useState(false);
+
+  if (variant === 'bare') {
+    if (imgError) {
+      return (
+        <span
+          className={`font-display font-bold text-[#F5D042] tracking-tight text-xl select-none shrink-0 ${className}`}
+        >
+          MS
+        </span>
+      );
+    }
+    return (
+      <img
+        src={MS_LOGO_SRC}
+        alt="MS Namkeen"
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className={`${BARE_SIZE_CLASSES[size]} object-contain select-none shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.22)] ${className}`}
+      />
+    );
+  }
 
   return (
     <div
-      className={`${SIZE_CLASSES[size]} bg-[#2B0854] border border-amber-400/35 overflow-hidden flex items-center justify-center shrink-0 shadow-sm ${className}`}
+      className={`${BOXED_SIZE_CLASSES[size]} bg-gradient-to-br from-[#2B0854] via-[#220644] to-[#16032E] border border-[#F5D042]/35 flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(37,8,71,0.18)] overflow-hidden ${className}`}
     >
       {!imgError ? (
         <img
-          src="/assets/aistudio/IMG_20261028_123220_4f483f24.png"
-          alt="MS Namkeen Logo"
+          src={MS_LOGO_SRC}
+          alt="MS Namkeen"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
-          className="w-full h-full object-cover object-left scale-[1.04]"
+          className="w-full h-full object-contain select-none"
         />
       ) : (
-        <span className="font-display font-bold text-amber-300 tracking-tight text-sm">
+        <span className="font-display font-bold text-[#F5D042] tracking-tight text-sm">
           MS
         </span>
       )}
