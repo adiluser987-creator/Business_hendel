@@ -551,7 +551,10 @@ create policy "raw_logs_delete" on public.raw_material_logs
 -- production_orders
 drop policy if exists "production_select" on public.production_orders;
 create policy "production_select" on public.production_orders
-  for select using (public.has_biz_perm(business_id, 'productionView'));
+  for select using (
+    public.has_biz_perm(business_id, 'productionView')
+    or public.has_biz_perm(business_id, 'packingView')
+  );
 
 drop policy if exists "production_insert" on public.production_orders;
 create policy "production_insert" on public.production_orders

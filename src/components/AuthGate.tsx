@@ -19,6 +19,7 @@ import {
   signOutAccount,
   switchActiveBusiness,
 } from '../lib/businessService';
+import { LanguageToggle, useLanguage } from '../lib/i18n';
 import { buildStaffAuthEmail, sanitizeStaffId } from '../lib/staffAuth';
 import { AppUser, Business } from '../types/business';
 import { BrandLogo } from './BrandLogo';
@@ -38,6 +39,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   setupError,
   onWorkspaceReady,
 }) => {
+  const { t } = useLanguage();
   // Worker with PIN state
   const [bizCode, setBizCode] = useState('');
   const [staffId, setStaffId] = useState('');
@@ -134,7 +136,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       <div className="min-h-screen bg-[#F7F5F9] flex items-center justify-center p-6">
         <div className="bg-white border border-[#E6E0EE] rounded-2xl px-6 py-5 flex items-center gap-3 text-sm text-stone-700 shadow-xs">
           <BrandLogo size="sm" />
-          <span>Connecting to MS Namkeen workspace...</span>
+          <span>{t.auth.connecting}</span>
         </div>
       </div>
     );
@@ -147,20 +149,23 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           {/* Left Royal Plum & Gold Brand Panel */}
           <div className="lg:col-span-6 xl:col-span-7 bg-gradient-to-br from-[#2B0854] via-[#220644] to-[#16032E] text-[#FBF9FD] p-6 sm:p-10 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-3.5">
-                <BrandLogo variant="bare" size="lg" />
-                <div>
-                  <span className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-white block leading-none">
-                    MS Namkeen
-                  </span>
-                  <span className="text-xs text-amber-300/90 mt-1 block">
-                    Factory &amp; Distribution Operations
-                  </span>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <BrandLogo variant="bare" size="lg" />
+                  <div className="min-w-0">
+                    <span className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-white block leading-none">
+                      MS Namkeen
+                    </span>
+                    <span className="text-xs text-amber-300/90 mt-1 block">
+                      {t.auth.tagline}
+                    </span>
+                  </div>
                 </div>
+                <LanguageToggle dark className="lg:hidden" />
               </div>
 
               <h1 className="mt-7 sm:mt-9 text-2xl sm:text-4xl font-display font-bold leading-tight text-balance text-white">
-                From Kadhai to Feri Delivery, Every Kilogram Accounted For.
+                {t.auth.heroTitle}
               </h1>
               <p className="mt-3 sm:mt-4 text-xs sm:text-sm text-purple-100/80 leading-relaxed max-w-lg">
                 Complete operations system for Kali, Sev, Fafdi &amp; Gathiya manufacturing,
@@ -207,13 +212,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
           {/* Right Sign-In Panel — Strictly Only Two Logins: Worker with PIN OR Google */}
           <div className="lg:col-span-6 xl:col-span-5 p-6 sm:p-9 flex flex-col justify-center bg-white">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-display font-bold text-stone-900">
-                Sign in to MS Namkeen
-              </h2>
-              <p className="mt-1 text-xs sm:text-sm text-stone-600 leading-relaxed">
-                Workers sign in using the PIN provided by Admin. Business Admin signs in with Google.
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-display font-bold text-stone-900">
+                  {t.auth.signInTitle}
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-stone-600 leading-relaxed">
+                  {t.auth.signInSubtitle}
+                </p>
+              </div>
+              <LanguageToggle className="hidden lg:inline-flex" />
             </div>
 
             {errorMsg && (
@@ -226,13 +234,15 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             <div className="mt-5 p-4 sm:p-5 rounded-2xl bg-[#FAF8FC] border border-[#E6DFEF]">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#2B0854]">
                 <Hash className="w-4 h-4 text-amber-600" />
-                <span>Worker Login (PIN Provided by Admin)</span>
+                <span>{t.auth.workerLoginTitle}</span>
               </div>
 
               <form onSubmit={handleWorkerPinSubmit} className="mt-3.5 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-stone-700">Factory Code</label>
+                    <label className="block text-xs font-medium text-stone-700">
+                      {t.auth.factoryCode}
+                    </label>
                     <input
                       type="text"
                       required
@@ -245,7 +255,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-stone-700">
-                      Staff ID / Mobile
+                      {t.auth.staffId}
                     </label>
                     <input
                       type="text"

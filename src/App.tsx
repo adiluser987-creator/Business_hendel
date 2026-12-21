@@ -44,6 +44,7 @@ import {
   switchActiveBusiness,
 } from './lib/businessService';
 import { isSupabaseMode } from './lib/backendConfig';
+import { LanguageProvider, LanguageToggle, useLanguage } from './lib/i18n';
 import {
   AppSection,
   AppUser,
@@ -66,6 +67,7 @@ import {
 } from './types/business';
 
 function AppShell() {
+  const { t, lang } = useLanguage();
   const [user, setUser] = useState<AppUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [activeBusinessId, setActiveBusinessId] = useState('');
@@ -242,7 +244,7 @@ function AppShell() {
       return [
         {
           id: 'production',
-          label: 'Production',
+          label: t.nav.production,
           icon: <Flame className="w-4 h-4" />,
           count: pendingProdCount > 0 ? pendingProdCount : undefined,
         },
@@ -253,9 +255,8 @@ function AppShell() {
       return [
         {
           id: 'packing',
-          label: 'Packing',
+          label: t.nav.packing,
           icon: <PackageCheck className="w-4 h-4" />,
-          count: pendingPackCount > 0 ? pendingPackCount : undefined,
         },
       ];
     }
@@ -269,65 +270,65 @@ function AppShell() {
     }> = [
       {
         id: 'inventory',
-        label: 'Inventory & Stock',
+        label: t.nav.inventory,
         icon: <Boxes className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.inventoryView,
       },
       {
         id: 'raw_materials',
-        label: 'Raw Materials',
+        label: t.nav.raw_materials,
         icon: <Wheat className="w-4 h-4" />,
         count: lowRawCount > 0 ? lowRawCount : undefined,
         visible: effectiveIsOwner || effectivePerms.rawMaterialView,
       },
       {
         id: 'production',
-        label: 'Production',
+        label: t.nav.production,
         icon: <Flame className="w-4 h-4" />,
         count: pendingProdCount > 0 ? pendingProdCount : undefined,
         visible: effectiveIsOwner || effectivePerms.productionView,
       },
       {
         id: 'packing',
-        label: 'Packing',
+        label: t.nav.packing,
         icon: <PackageCheck className="w-4 h-4" />,
-        count: pendingPackCount > 0 ? pendingPackCount : undefined,
+        count: effectiveIsOwner && pendingPackCount > 0 ? pendingPackCount : undefined,
         visible: effectiveIsOwner || effectivePerms.packingView,
       },
       {
         id: 'selling',
-        label: 'Selling & Billing',
+        label: t.nav.selling,
         icon: <ShoppingBag className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.salesView,
       },
       {
         id: 'sales_feri',
-        label: 'Feri Routes',
+        label: t.nav.sales_feri,
         icon: <Truck className="w-4 h-4" />,
         count: activeFeriCount > 0 ? activeFeriCount : undefined,
         visible: effectiveIsOwner || effectivePerms.feriView,
       },
       {
         id: 'customers_ledger',
-        label: 'Customers & Ledger',
+        label: t.nav.customers_ledger,
         icon: <BookOpen className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.customersView,
       },
       {
         id: 'payments_due',
-        label: 'Pending & Dues',
+        label: t.nav.payments_due,
         icon: <IndianRupee className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.paymentsView,
       },
       {
         id: 'role_management',
-        label: 'Role Management',
+        label: t.nav.role_management,
         icon: <ShieldCheck className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.canManageRoles,
       },
       {
         id: 'roles_settings',
-        label: 'Backup & Settings',
+        label: t.nav.roles_settings,
         icon: <Settings className="w-4 h-4" />,
         visible: effectiveIsOwner || effectivePerms.canManageRoles,
       },
@@ -342,7 +343,7 @@ function AppShell() {
     }
 
     return [
-      { id: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      { id: 'overview', label: t.nav.overview, icon: <LayoutDashboard className="w-4 h-4" /> },
       ...visibleModules,
     ];
   }, [
@@ -353,6 +354,7 @@ function AppShell() {
     pendingProdCount,
     pendingPackCount,
     activeFeriCount,
+    lang,
   ]);
 
   useEffect(() => {
@@ -434,6 +436,7 @@ function AppShell() {
     );
   }
 
+  const displayBusinessName = 'MS Namkeen';
   const currentNav = navItems.find((n) => n.id === section) || navItems[0];
   const todayLabel = new Intl.DateTimeFormat('en-IN', {
     weekday: 'short',
@@ -450,10 +453,10 @@ function AppShell() {
             <BrandLogo variant="bare" size="sm" />
             <div className="min-w-0">
               <span className="font-display font-bold text-base text-white truncate tracking-tight block leading-tight">
-                {business.name}
+                {displayBusinessName}
               </span>
               <span className="text-[11px] text-amber-300/85 truncate block leading-tight">
-                MS Namkeen Operations
+                {t.brandSubtitle}
               </span>
             </div>
           </div>
@@ -492,13 +495,16 @@ function AppShell() {
         </nav>
 
         <div className="p-4 border-t border-white/10 space-y-3 bg-[#15032C]">
-          <div>
-            <div className="text-xs font-semibold text-white truncate">
-              {myMember.displayName}
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-white truncate">
+                {myMember.displayName}
+              </div>
+              <div className="text-xs text-purple-200/75 mt-0.5 truncate">
+                {effectiveRoleName}
+              </div>
             </div>
-            <div className="text-xs text-purple-200/75 mt-0.5">
-              {effectiveRoleName}
-            </div>
+            <LanguageToggle dark />
           </div>
           <button
             type="button"
@@ -506,7 +512,7 @@ function AppShell() {
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-purple-100 border border-white/15 rounded-xl hover:bg-white/10 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Sign Out
+            {t.signOut}
           </button>
         </div>
       </aside>
@@ -523,7 +529,7 @@ function AppShell() {
               <div className="flex items-center gap-2.5 min-w-0">
                 <BrandLogo variant="bare" size="sm" />
                 <span className="font-display font-bold text-sm text-white truncate">
-                  {business.name}
+                  {displayBusinessName}
                 </span>
               </div>
               <button
@@ -561,9 +567,12 @@ function AppShell() {
               ))}
             </nav>
             <div className="p-4 border-t border-white/10 space-y-3 bg-[#15032C] pb-safe">
-              <div>
-                <div className="text-xs font-semibold text-white truncate">{myMember.displayName}</div>
-                <div className="text-xs text-purple-200/75 mt-0.5">{effectiveRoleName}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">{myMember.displayName}</div>
+                  <div className="text-xs text-purple-200/75 mt-0.5 truncate">{effectiveRoleName}</div>
+                </div>
+                <LanguageToggle dark />
               </div>
               <button
                 type="button"
@@ -571,7 +580,7 @@ function AppShell() {
                 className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-purple-100 border border-white/15 rounded-xl hover:bg-white/10"
               >
                 <LogOut className="w-4 h-4" />
-                Sign Out
+                {t.signOut}
               </button>
             </div>
           </aside>
@@ -604,36 +613,38 @@ function AppShell() {
                 </span>
               </div>
               <div className="lg:hidden text-[11px] text-stone-500 truncate leading-tight">
-                {business.name} · {effectiveRoleName}
+                {displayBusinessName} · {effectiveRoleName}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <LanguageToggle />
+
             {(effectiveIsOwner || effectivePerms.salesWrite) && section !== 'selling' && (
               <button
                 type="button"
                 onClick={() => setSection('selling')}
                 className="min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-                title="Quick Sell & WhatsApp Bill"
+                title={t.quickSellTitle}
               >
                 <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                <span>Sell</span>
+                <span>{t.sell}</span>
               </button>
             )}
 
             {actualIsOwner && roles.length > 0 && (
               <div className="flex items-center gap-2">
-                <label className="hidden sm:inline text-xs text-stone-500">
-                  Preview Role:
+                <label className="hidden sm:inline text-xs text-stone-500 whitespace-nowrap">
+                  {t.previewRole}
                 </label>
                 <select
                   value={previewRoleId}
                   onChange={(e) => setPreviewRoleId(e.target.value)}
                   aria-label="Preview Role"
-                  className="max-w-[136px] sm:max-w-none min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-xl text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  className="max-w-[120px] sm:max-w-none min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#DCD8CE] rounded-xl text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600"
                 >
-                  <option value="">Owner (Full)</option>
+                  <option value="">{t.ownerFull}</option>
                   {roles
                     .filter((r) => r.baseType !== 'owner')
                     .map((r) => (
@@ -668,7 +679,7 @@ function AppShell() {
           {section === 'overview' && (
             <DashboardOverview
               roleName={effectiveRoleName}
-              businessName={business.name}
+              businessName={displayBusinessName}
               permissions={effectivePerms}
               products={products}
               rawMaterials={rawMaterials}
@@ -721,6 +732,7 @@ function AppShell() {
               isOwner={effectiveIsOwner}
               permissions={effectivePerms}
               products={products}
+              productionOrders={productionOrders}
               orders={packingOrders}
               packTypes={packTypes}
             />
@@ -730,7 +742,7 @@ function AppShell() {
             <SellingView
               bizId={business.id}
               uid={user.uid}
-              businessName={business.name}
+              businessName={displayBusinessName}
               permissions={effectivePerms}
               products={products}
               customers={customers}
@@ -743,7 +755,7 @@ function AppShell() {
             <FeriView
               bizId={business.id}
               uid={user.uid}
-              businessName={business.name}
+              businessName={displayBusinessName}
               permissions={effectivePerms}
               products={products}
               customers={customers}
@@ -811,19 +823,7 @@ function AppShell() {
             <div className="h-[54px] px-1 flex items-stretch justify-around">
               {(navItems.length > 4 ? navItems.slice(0, 4) : navItems).map((item) => {
                 const active = section === item.id;
-                const shortLabelMap: Record<AppSection, string> = {
-                  overview: 'Home',
-                  inventory: 'Stock',
-                  raw_materials: 'Kacho',
-                  production: 'Kata',
-                  packing: 'Packing',
-                  selling: 'Sell',
-                  sales_feri: 'Feri',
-                  customers_ledger: 'Khata',
-                  payments_due: 'Dues',
-                  role_management: 'Team',
-                  roles_settings: 'Backup',
-                };
+                const shortLabelMap = t.navShort;
                 return (
                   <button
                     key={item.id}
@@ -863,7 +863,7 @@ function AppShell() {
                     <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-[#D97706]" />
                   )}
                   <Menu className="w-4 h-4" />
-                  <span>More</span>
+                  <span>{t.more}</span>
                 </button>
               )}
             </div>
@@ -877,7 +877,9 @@ function AppShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppShell />
+      <LanguageProvider>
+        <AppShell />
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

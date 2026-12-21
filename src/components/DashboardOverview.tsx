@@ -31,6 +31,7 @@ import {
   getPackedTotalKg,
   getTotalPacketCount,
 } from '../types/business';
+import { useLanguage } from '../lib/i18n';
 import { BottomSheetModal } from './BottomSheetModal';
 import { BrandLogo } from './BrandLogo';
 import { PackVisual } from './PackVisual';
@@ -82,6 +83,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   packTypes,
   onNavigate,
 }) => {
+  const { t } = useLanguage();
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const detailProduct = products.find((p) => p.id === detailProductId) || null;
 
@@ -202,13 +204,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <BrandLogo variant="bare" size="lg" className="hidden sm:flex shrink-0" />
           <div>
             <div className="text-xs font-medium text-[#F5D042]">
-              {businessName} · View: {roleName}
+              {businessName} · {t.dashboard.viewPrefix}: {roleName}
             </div>
             <h2 className="mt-1 text-xl sm:text-3xl font-display font-bold text-white tracking-tight">
-              Daily Operations Dashboard
+              {t.dashboard.title}
             </h2>
             <p className="mt-1.5 text-xs sm:text-sm text-purple-100/80 leading-relaxed">
-              Kata-based production, Master Packet tracking, instant WhatsApp billing, Feri routes &amp; customer dues.
+              {t.dashboard.subtitle}
             </p>
           </div>
         </div>
@@ -221,7 +223,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               className="col-span-2 sm:col-span-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold bg-[#D97706] hover:bg-amber-600 text-white rounded-xl transition-colors whitespace-nowrap shrink-0 shadow-sm"
             >
               <ShoppingBag className="w-4 h-4" />
-              Quick Sell / Bill
+              {t.dashboard.quickSell}
             </button>
           )}
           {permissions.productionWrite && (
@@ -231,7 +233,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold bg-white/10 text-white border border-white/20 rounded-xl hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
             >
               <Flame className="w-4 h-4 text-[#F5D042]" />
-              Kata ({pendingProduction.length})
+              {t.dashboard.kataBtn} ({pendingProduction.length})
             </button>
           )}
           {permissions.packingWrite && (
@@ -241,7 +243,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold bg-white text-[#2B0854] rounded-xl hover:bg-purple-50 transition-colors whitespace-nowrap shrink-0"
             >
               <PackageCheck className="w-4 h-4 text-[#2B0854]" />
-              Packing ({pendingPacking.length})
+              {t.dashboard.packingBtn} ({pendingPacking.length})
             </button>
           )}
           {permissions.feriWrite && (
@@ -251,7 +253,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold bg-white/10 text-white border border-white/20 rounded-xl hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
             >
               <Truck className="w-4 h-4 text-emerald-300" />
-              Feri ({activeFeris.length})
+              {t.dashboard.feriBtn} ({activeFeris.length})
             </button>
           )}
         </div>

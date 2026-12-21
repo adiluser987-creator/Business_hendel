@@ -372,7 +372,7 @@ export function subscribeToWorkspaceCollections(
     );
   }
 
-  if (actualIsOwner || actualPerms.productionView) {
+  if (actualIsOwner || actualPerms.productionView || actualPerms.packingView) {
     unsubs.push(
       onSnapshot(
         query(

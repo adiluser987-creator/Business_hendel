@@ -2536,7 +2536,7 @@ export function subscribeSupabaseWorkspaceCollections(
     );
   }
 
-  if (actualIsOwner || actualPerms.productionView) {
+  if (actualIsOwner || actualPerms.productionView || actualPerms.packingView) {
     unsubs.push(
       subscribeTable(
         'production_orders',
